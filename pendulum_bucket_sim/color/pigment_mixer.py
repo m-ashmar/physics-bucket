@@ -43,9 +43,9 @@ from color.kubelka_munk import KubelkaMunk, KMLayerSelector, V_OPAQUE_THRESHOLD
 from canvas.canvas import Canvas
 
 
-# ---------------------------------------------------------------------------
-# ColorCanvas — extends Canvas with K/S pigment buffers
-# ---------------------------------------------------------------------------
+
+
+
 
 class ColorCanvas(Canvas):
     """
@@ -73,7 +73,7 @@ class ColorCanvas(Canvas):
     ) -> None:
         super().__init__(*args, **kwargs)
 
-        # Pigment coefficient buffers — initialised to white (K≈0, S≈1)
+
         self.K_mix = np.zeros((self.H, self.W, 3), dtype=np.float32)
         self.S_mix = np.ones((self.H, self.W, 3),  dtype=np.float32)
 
@@ -90,9 +90,9 @@ class ColorCanvas(Canvas):
         self.S_mix[:] = 1.0
 
 
-# ---------------------------------------------------------------------------
-# PigmentMixer
-# ---------------------------------------------------------------------------
+
+
+
 
 class PigmentMixer:
     """
@@ -113,9 +113,9 @@ class PigmentMixer:
             raise TypeError("PigmentMixer requires a ColorCanvas instance.")
         self.canvas = canvas
 
-    # ------------------------------------------------------------------
-    # Deposit: volume-weighted K/S mixing
-    # ------------------------------------------------------------------
+
+
+
 
     def deposit(
         self,
@@ -141,7 +141,7 @@ class PigmentMixer:
         c = self.canvas
         mH, mW = mask.shape
 
-        # Canvas-clipped bounding box
+
         r_start = max(0, row0)
         r_end   = min(c.H, row0 + mH)
         c_start = max(0, col0)
@@ -150,36 +150,36 @@ class PigmentMixer:
         if r_start >= r_end or c_start >= c_end:
             return
 
-        # Local mask slice
+
         mr_s = r_start - row0; mr_e = r_end - row0
         mc_s = c_start - col0; mc_e = c_end - col0
-        mask_clip = mask[mr_s:mr_e, mc_s:mc_e]   # (pH, pW)
+        mask_clip = mask[mr_s:mr_e, mc_s:mc_e]   
         clip_sum = float(mask_clip.sum())
         if clip_sum < 1e-12:
             return
-        mask_norm = mask_clip / clip_sum          # Renormalise clipped mask
+        mask_norm = mask_clip / clip_sum          
 
-        # Volume per pixel from this splat: shape (pH, pW)
-        vol_pp = mask_norm * volume               # (pH, pW)
 
-        # Current wet volume in the affected region: (pH, pW)
+        vol_pp = mask_norm * volume               
+
+
         wet_old = c.Wet_Volume[r_start:r_end, c_start:c_end].astype(np.float64)
 
-        # New wet volume after deposit (what Canvas.deposit will set)
-        wet_new = wet_old + vol_pp               # (pH, pW)
 
-        # Volume-weighted K/S update
-        # K_mix_new = (K_old * wet_old + K_new * vol_pp) / wet_new
-        K_in = material.K_rgb.astype(np.float64)   # (3,)
-        S_in = material.S_rgb.astype(np.float64)   # (3,)
+        wet_new = wet_old + vol_pp               
 
-        K_old = c.K_mix[r_start:r_end, c_start:c_end].astype(np.float64)  # (pH,pW,3)
+
+
+        K_in = material.K_rgb.astype(np.float64)   
+        S_in = material.S_rgb.astype(np.float64)   
+
+        K_old = c.K_mix[r_start:r_end, c_start:c_end].astype(np.float64)  
         S_old = c.S_mix[r_start:r_end, c_start:c_end].astype(np.float64)
 
-        # wet_old and vol_pp are (pH,pW); expand to (pH,pW,1) for broadcast
-        wet_old_3 = wet_old[..., np.newaxis]         # (pH,pW,1)
-        vol_pp_3  = vol_pp[...,  np.newaxis]         # (pH,pW,1)
-        wet_new_3 = wet_new[..., np.newaxis]         # (pH,pW,1)
+
+        wet_old_3 = wet_old[..., np.newaxis]         
+        vol_pp_3  = vol_pp[...,  np.newaxis]         
+        wet_new_3 = wet_new[..., np.newaxis]         
 
         K_new_mix = (K_old * wet_old_3 + K_in * vol_pp_3) / np.maximum(wet_new_3, 1e-20)
         S_new_mix = (S_old * wet_old_3 + S_in * vol_pp_3) / np.maximum(wet_new_3, 1e-20)
@@ -187,12 +187,12 @@ class PigmentMixer:
         c.K_mix[r_start:r_end, c_start:c_end] = K_new_mix.astype(np.float32)
         c.S_mix[r_start:r_end, c_start:c_end] = S_new_mix.astype(np.float32)
 
-        # Deposit volume into the Wet_Volume array (parent Canvas method)
+
         c.deposit(mask_norm.astype(np.float32), r_start, c_start, volume)
 
-    # ------------------------------------------------------------------
-    # compute_color: full vectorised canvas colour update
-    # ------------------------------------------------------------------
+
+
+
 
     def compute_color(self) -> np.ndarray:
         """
@@ -203,46 +203,46 @@ class PigmentMixer:
         c = self.canvas
         r1, r2 = c.roi_min_r, c.roi_max_r
         c1, c2 = c.roi_min_c, c.roi_max_c
-        
+
         if r1 >= r2 or c1 >= c2:
             return c.Color_RGB
 
-        K = c.K_mix[r1:r2, c1:c2].astype(np.float64)   # (rH, rW, 3)
-        S = c.S_mix[r1:r2, c1:c2].astype(np.float64)   # (rH, rW, 3)
+        K = c.K_mix[r1:r2, c1:c2].astype(np.float64)   
+        S = c.S_mix[r1:r2, c1:c2].astype(np.float64)   
 
         bare_mask, glaze_mask, opaque_mask = c.selector.classify_pixels(c.Wet_Volume[r1:r2, c1:c2])
 
-        # Initialise output to substrate colour
-        substrate = c.selector.substrate_reflectance   # (3,)
+
+        substrate = c.selector.substrate_reflectance   
         color_out = np.ones((r2-r1, c2-c1, 3), dtype=np.float64) * substrate
 
-        # ── OPAQUE pixels ───────────────────────────────────────────────
+
         if np.any(opaque_mask):
-            R_opaque = KubelkaMunk.reflectance(K, S)    # (rH, rW, 3)
+            R_opaque = KubelkaMunk.reflectance(K, S)    
             color_out[opaque_mask] = R_opaque[opaque_mask]
 
-        # ── GLAZE pixels ────────────────────────────────────────────────
+
         if np.any(glaze_mask):
-            # Layer thickness proxy: Wet_Volume per pixel (m³)
-            X = c.Wet_Volume[r1:r2, c1:c2].astype(np.float64)[..., np.newaxis]   # (rH, rW, 1)
-            # The background for a wet glaze on bare canvas is the substrate
+
+            X = c.Wet_Volume[r1:r2, c1:c2].astype(np.float64)[..., np.newaxis]   
+
             R_g = np.broadcast_to(substrate, (X.shape[0], X.shape[1], 3))
             R_glaze = KubelkaMunk.reflectance_finite(K, S, X, R_g)
             color_out[glaze_mask] = R_glaze[glaze_mask]
 
-        # ── BARE pixels ─────────────────────────────────────────────────
-        # Already set to substrate above.
+
+
 
         c.Color_RGB[r1:r2, c1:c2] = np.clip(color_out, 0.0, 1.0).astype(np.float32)
-        
-        # Mark this region as dirty so the renderer can upload it
+
+
         c.mark_texture_dirty(r1, r2, c1, c2)
-        
+
         return c.Color_RGB
 
-    # ------------------------------------------------------------------
-    # Convenience: apply splat end-to-end (deposit + color update)
-    # ------------------------------------------------------------------
+
+
+
 
     def apply_splat(
         self,

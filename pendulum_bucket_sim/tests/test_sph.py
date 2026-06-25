@@ -53,14 +53,14 @@ from physics.sph_solver import SPHSolver, SPHConfig
 from particles.particle_system import ParticleSystem, SpatialHash
 
 
-# ---------------------------------------------------------------------------
-# Shared fixtures
-# ---------------------------------------------------------------------------
 
-H = 0.1           # smoothing length used across all tests
-RHO0 = 1000.0     # rest density
-KS = 300.0        # stiffness
-MU = 0.1          # viscosity
+
+
+
+H = 0.1           
+RHO0 = 1000.0     
+KS = 300.0        
+MU = 0.1          
 
 
 def make_solver(
@@ -77,7 +77,7 @@ def make_solver(
         rest_density=rho0,
         stiffness=ks,
         viscosity=mu,
-        gravity=0.0,       # disable gravity by default for isolation tests
+        gravity=0.0,       
     )
     solver = SPHSolver(sys, sh, cfg)
     return solver, sys, sh
@@ -101,9 +101,9 @@ def place_particle(
     return idx
 
 
-# ===========================================================================
-# Level 1 — Kernel Mathematics
-# ===========================================================================
+
+
+
 
 class TestKernelNormalization:
     """The Poly6 kernel must integrate to 1 over its support sphere."""
@@ -159,12 +159,12 @@ class TestSpikyGradient:
         """
         coeff = kernel_coefficients(H)
         d = H * 0.5
-        r_vec = np.array([d, 0.0, 0.0])   # rᵢ − rⱼ = (d, 0, 0)
+        r_vec = np.array([d, 0.0, 0.0])   
         grad = grad_W_spiky(r_vec, d, coeff)
-        # Negative sign in formula: -magnitude * r̂  — but r̂ = +x here,
-        # so the gradient points in −x direction (i toward j direction).
-        # The FORCE on i is: −mᵢ mⱼ (P term) · ∇W.
-        # With P>0 (compressed), F on i is in −(−x) = +x direction (repulsion). ✓
+
+
+
+
         assert grad[0] < 0.0, f"Expected grad[0] < 0, got {grad[0]}"
         assert abs(grad[1]) < 1e-14
         assert abs(grad[2]) < 1e-14
@@ -221,9 +221,9 @@ class TestViscosityLaplacian:
             assert abs(vec_result[i] - lap_W_viscosity(float(r), coeff)) < 1e-14
 
 
-# ===========================================================================
-# Level 2 — SPH Estimator Correctness
-# ===========================================================================
+
+
+
 
 class TestDensityEstimation:
 
@@ -233,7 +233,7 @@ class TestDensityEstimation:
         """
         solver, sys, sh = make_solver(rho0=RHO0, ks=KS)
         idx = place_particle(sys, (0.0, 0.0, 0.0))
-        # Force density to exactly ρ₀
+
         sys.densities[idx] = RHO0
         active = sys.active_indices
         solver._pass_pressure(active)
@@ -264,13 +264,13 @@ class TestDensityEstimation:
         solver1, sys1, sh1 = make_solver(capacity=200, h=H)
         solver2, sys2, sh2 = make_solver(capacity=200, h=H)
 
-        # 1 particle at origin
+
         place_particle(sys1, (0.0, 0.0, 0.0))
         sh1.build(sys1.positions, sys1.active)
         solver1._pass_density(sys1.active_indices)
         rho_single = float(sys1.densities[0])
 
-        # 5 particles clustered at origin
+
         for _ in range(5):
             dx = (np.random.random() - 0.5) * H * 0.1
             place_particle(sys2, (dx, dx, dx))
@@ -285,9 +285,9 @@ class TestDensityEstimation:
         )
 
 
-# ===========================================================================
-# Level 3 — Conservation Laws
-# ===========================================================================
+
+
+
 
 class TestMomentumConservation:
     """
@@ -302,7 +302,7 @@ class TestMomentumConservation:
         total momentum must not change over 10 SPH steps.
         """
         solver, sys, sh = make_solver(capacity=100, gravity_off=False, h=H, mu=0.0)
-        # Override gravity to zero for pure pressure test
+
         solver.config.gravity = 0.0
 
         rng = np.random.default_rng(0)
@@ -310,7 +310,7 @@ class TestMomentumConservation:
             pos = (rng.random(3) * H * 3.0).tolist()
             place_particle(sys, tuple(pos), mass=0.01)
 
-        # Run density + pressure + force + integrate
+
         p0 = solver.get_total_momentum().copy()
         for _ in range(10):
             solver.step(dt=0.001)
@@ -329,7 +329,7 @@ class TestMomentumConservation:
         solver, sys, sh = make_solver(capacity=10, h=H, mu=0.0)
         solver.config.gravity = 0.0
 
-        # Two particles close enough to interact
+
         i0 = place_particle(sys, (0.0, 0.0, 0.0), mass=0.01)
         i1 = place_particle(sys, (H * 0.3, 0.0, 0.0), mass=0.01)
 
@@ -368,9 +368,9 @@ class TestEnergyDissipation:
         )
 
 
-# ===========================================================================
-# Level 4 — Qualitative Physics
-# ===========================================================================
+
+
+
 
 class TestQualitativePhysics:
 
@@ -454,9 +454,9 @@ class TestQualitativePhysics:
             pytest.fail(f"step() on empty system raised: {e}")
 
 
-# ===========================================================================
-# Kernel Coefficient Validation
-# ===========================================================================
+
+
+
 
 class TestKernelCoefficients:
 
@@ -479,9 +479,9 @@ class TestKernelCoefficients:
         assert abs(ratio - 512.0) < 0.01, f"Expected ratio=512, got {ratio:.4f}"
 
 
-# ---------------------------------------------------------------------------
-# Helper: allow gravity to be configured off via keyword in make_solver
-# ---------------------------------------------------------------------------
+
+
+
 
 def make_solver(
     capacity: int = 500,

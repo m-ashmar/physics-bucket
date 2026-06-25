@@ -58,50 +58,50 @@ class DryingCycle:
         mat = c.material
         r1, r2 = c.roi_min_r, c.roi_max_r
         c1, c2 = c.roi_min_c, c.roi_max_c
-        
+
         if r1 >= r2 or c1 >= c2:
             return
-            
+
         if self._tmp_buffer is None or self._tmp_buffer.shape != c.Wet_Volume.shape:
             self._tmp_buffer = np.zeros_like(c.Wet_Volume)
 
         wet_roi = c.Wet_Volume[r1:r2, c1:c2]
         scratch = self._tmp_buffer[r1:r2, c1:c2]
 
-        # ── 1. Drying: wet → dry ─────────────────────────────────────
-        # Proportional: delta = rate * wet * dt  (slows as wet thins)
+
+
         np.multiply(wet_roi, self.drying_rate * dt, out=scratch)
-        np.minimum(scratch, wet_roi, out=scratch)   # Never exceed available
+        np.minimum(scratch, wet_roi, out=scratch)   
 
         c.Wet_Volume[r1:r2, c1:c2] -= scratch
         c.Dry_Volume[r1:r2, c1:c2] += scratch
 
-        # ── 2. Porosity diffusion ─────────────────────────────────────
+
         if mat.porosity > 0.0:
             c.expand_roi(1)
             r1, r2 = c.roi_min_r, c.roi_max_r
             c1, c2 = c.roi_min_c, c.roi_max_c
             wet_roi = c.Wet_Volume[r1:r2, c1:c2]
-            
+
             bleed = wet_roi * (mat.porosity * dt)
 
-            # 4-neighbour diffusion using ROI slices (zero-allocation, wrap-safe)
+
             diff = self._tmp_buffer[r1:r2, c1:c2]
             diff.fill(0.0)
-            
-            diff[1:, :] += bleed[:-1, :] * 0.25   # from row above
-            diff[:-1, :] += bleed[1:, :] * 0.25   # from row below
-            diff[:, 1:] += bleed[:, :-1] * 0.25   # from col left
-            diff[:, :-1] += bleed[:, 1:] * 0.25   # from col right
+
+            diff[1:, :] += bleed[:-1, :] * 0.25   
+            diff[:-1, :] += bleed[1:, :] * 0.25   
+            diff[:, 1:] += bleed[:, :-1] * 0.25   
+            diff[:, :-1] += bleed[:, 1:] * 0.25   
 
             wet_roi -= bleed
             wet_roi += diff
             np.maximum(wet_roi, 0.0, out=wet_roi)
 
-        # ── 3. Absorption ─────────────────────────────────────────────
+
         if mat.absorption_rate > 0.0:
             scratch = self._tmp_buffer[r1:r2, c1:c2]
             np.multiply(wet_roi, mat.absorption_rate * dt, out=scratch)
             np.minimum(scratch, wet_roi, out=scratch)
             wet_roi -= scratch
-            # Absorbed volume is lost (gone into substrate)
+

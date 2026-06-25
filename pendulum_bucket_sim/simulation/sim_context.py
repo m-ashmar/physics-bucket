@@ -78,18 +78,18 @@ class SimulationContext:
         self.config = config or SimulationConfig()
         cfg = self.config
 
-        # ── Determinism: lock all randomness to seed ──────────────────
+
         np.random.seed(cfg.seed)
 
-        # ── Simulation time ───────────────────────────────────────────
+
         self.t: float = 0.0
         self.frame: int = 0
 
-        # ── 1. Particle system ────────────────────────────────────────
+
         self.particles = ParticleSystem(capacity=cfg.max_particles)
         logger.debug(f"Allocated ParticleSystem with capacity: {cfg.max_particles}")
 
-        # ── 2. Pendulum ───────────────────────────────────────────────
+
         rope   = Rope(length=cfg.rope_length, damping=cfg.damping)
         bucket = Bucket(mass=cfg.bucket_mass)
         init_state = PendulumState(
@@ -105,9 +105,9 @@ class SimulationContext:
         )
         self._initial_state = init_state
 
-        # ── 3. Paint emission ─────────────────────────────────────────
+
         hole = CircularHole(radius=cfg.hole_radius)
-        bucket_height = 0.30   # 30 cm bucket
+        bucket_height = 0.30   
         bucket_geom = BucketGeometry(
             height=bucket_height,
             radius=0.15,
@@ -133,7 +133,7 @@ class SimulationContext:
             paint_density=PAINT_DENSITY,
         )
 
-        # ── 4. Noise field ────────────────────────────────────────────
+
         self.noise_field = NoiseField(
             seed=cfg.seed,
             t_frames=120,
@@ -143,10 +143,10 @@ class SimulationContext:
         )
         logger.info(f"Generated NoiseField (use_simplex={self.noise_field.use_simplex})")
 
-        # ── 5. Collision detector ─────────────────────────────────────
+
         self.collision_detector = CollisionDetector(canvas_y=cfg.canvas_y)
 
-        # ── 6. Color canvas ───────────────────────────────────────────
+
         self.canvas = ColorCanvas(
             width_px=cfg.canvas_width_px,
             height_px=cfg.canvas_height_px,
@@ -156,27 +156,27 @@ class SimulationContext:
         )
         logger.info(f"Canvas initialized ({cfg.canvas_width_px}x{cfg.canvas_height_px}) with material: {cfg.material_name}")
 
-        # ── 7. Splat processor ────────────────────────────────────────
+
         self.mask_gen = EllipseMaskGenerator()
         self.splat    = SplatProcessor(self.canvas, self.mask_gen)
 
-        # ── 8. Secondary droplet emitter ──────────────────────────────
+
         self.sat_emitter = SecondaryDropletEmitter(
             canvas_y=cfg.canvas_y,
             rng_seed=cfg.seed,
         )
 
-        # ── 9. Drying cycle ───────────────────────────────────────────
+
         self.dryer = DryingCycle(drying_rate=cfg.drying_rate)
 
-        # ── 10. Dripping model ────────────────────────────────────────
+
         self.dripper = DrippingModel(drip_factor=cfg.drip_factor)
 
-        # ── 11. Pigment mixer ─────────────────────────────────────────
+
         self.mixer = PigmentMixer(self.canvas)
         self.pigment = cfg.make_pigment()
 
-        # ── Diagnostics ───────────────────────────────────────────────
+
         self.total_impacts: int = 0
         self.total_satellites: int = 0
         self._nan_detected: bool = False
@@ -184,7 +184,7 @@ class SimulationContext:
         self.color_update_hz: float = 30.0
         self.color_updated: bool = False
 
-        # ── Backend Initialization ─────────────────────────────────────
+
         if cfg.backend == "cpu":
             try:
                 from perf.milestone_6b import install_jit_kernels
@@ -192,12 +192,12 @@ class SimulationContext:
             except ImportError:
                 pass
         elif cfg.backend == "gpu":
-            # Numba bypassed to avoid LLVM collision. GPU user attaches Taichi rasterizer.
+
             pass
 
-    # ------------------------------------------------------------------
-    # Main step
-    # ------------------------------------------------------------------
+
+
+
 
     def step(self, dt: Optional[float] = None) -> None:
         """
@@ -216,7 +216,7 @@ class SimulationContext:
         if dt is None:
             dt = self.config.dt
 
-        # ── 1. Pendulum ───────────────────────────────────────────────
+
         self.pendulum.step(dt)
         state = self.pendulum.state
         bucket_pos = Vector3(
@@ -224,7 +224,7 @@ class SimulationContext:
             -self.config.rope_length * math.cos(state.theta),
             self.config.rope_length * math.sin(state.theta) * math.sin(state.phi),
         )
-        # Bucket velocity (finite difference from pendulum angular velocity)
+
         omega = Vector3(
             state.theta_dot * math.cos(state.theta) * math.cos(state.phi)
             - state.phi_dot * math.sin(state.theta) * math.sin(state.phi),
@@ -234,7 +234,7 @@ class SimulationContext:
         ) * self.config.rope_length
         bucket_vel = omega
 
-        # ── 2. Emit particles ─────────────────────────────────────────
+
         if not self.paint_volume.is_empty:
             n_before = len(self.particles.active_indices)
             self.emitter.process(bucket_pos, bucket_vel, dt)
@@ -244,22 +244,22 @@ class SimulationContext:
                 mass_emitted = n_emitted * self.config.particle_mass
                 self.paint_volume.drain_by_mass(mass_emitted)
 
-        # ── 3. Save pre-integration positions (CCD) ───────────────────
+
         positions_before = self.particles.positions.copy()
 
-        # ── 4. Integrate kinematics ───────────────────────────────────
+
         integrate_analytic(
             self.particles, dt,
             noise_field=self.noise_field,
             sim_time=self.t,
         )
 
-        # ── 5. CCD collision detection ────────────────────────────────
+
         hit_idx, impact_pos = self.collision_detector.detect(
             self.particles, positions_before
         )
 
-        # ── 6. Process impacts ────────────────────────────────────────
+
         if len(hit_idx) > 0:
             self.total_impacts += len(hit_idx)
 
@@ -269,12 +269,12 @@ class SimulationContext:
                 batch_splats = []
 
             for i, pidx in enumerate(hit_idx):
-                pos_world = impact_pos[i]          # (3,) world XYZ
+                pos_world = impact_pos[i]          
                 vel       = self.particles.velocities[pidx]
                 mass      = float(self.particles.masses[pidx])
                 radius    = float(self.particles.radii[pidx])
 
-                # Splat: compute geometry, deposit via PigmentMixer
+
                 splat_result = self.splat.process_impact(
                     pos_world, vel, mass, radius,
                     material=self.canvas.material,
@@ -290,7 +290,7 @@ class SimulationContext:
                         volume=splat_result.volume
                     ))
                 else:
-                    # Deposit pigment (overrides Canvas.deposit with K/S update)
+
                     mask, (r0, c0) = self.mask_gen.generate(
                         center_row=splat_result.center_row,
                         center_col=splat_result.center_col,
@@ -300,7 +300,7 @@ class SimulationContext:
                     )
                     self.mixer.deposit(mask, r0, c0, splat_result.volume, self.pigment)
 
-                # Secondary droplets
+
                 if splat_result.splashed:
                     satellites = self.sat_emitter.generate(
                         pos_world, vel, mass, radius,
@@ -323,32 +323,32 @@ class SimulationContext:
             if use_rasterizer and len(batch_splats) > 0:
                 self.rasterizer.rasterize_batch(batch_splats, self.pigment)
 
-            # Kill impacted particles
+
             self.particles.positions[hit_idx] = impact_pos
             self.particles.kill_batch(hit_idx)
 
-        # ── 7. Drying + dripping ──────────────────────────────────────
+
         self.dryer.step(self.canvas, dt)
         self.dripper.step(self.canvas, dt)
 
-        # ── 8. Advance time ───────────────────────────────────────────
+
         self.t += dt
         self.frame += 1
-        
-        # Periodically shrink the ROI to stay tight as paint dries
+
+
         if self.frame % 60 == 0:
             self.canvas.shrink_roi()
 
-        # ── NaN guard ─────────────────────────────────────────────────
+
         if not self._nan_detected:
             active = self.particles.active_indices
             if len(active) > 0:
                 if np.any(~np.isfinite(self.particles.positions[active])):
                     self._nan_detected = True
 
-    # ------------------------------------------------------------------
-    # Render state
-    # ------------------------------------------------------------------
+
+
+
 
     def get_render_state(self) -> dict:
         """
@@ -376,7 +376,7 @@ class SimulationContext:
             self.config.rope_length * math.sin(state.theta) * math.sin(state.phi),
         ], dtype=np.float32)
 
-        # Compute display colour (throttled for performance)
+
         if self.t - self.last_color_t >= 1.0 / self.color_update_hz:
             self.mixer.compute_color()
             self.last_color_t = self.t
@@ -401,9 +401,9 @@ class SimulationContext:
             'color_updated':   self.color_updated,
         }
 
-    # ------------------------------------------------------------------
-    # Live parameter updates (for UI sliders)
-    # ------------------------------------------------------------------
+
+
+
 
     def update_damping(self, new_damping: float) -> None:
         """Change pendulum damping coefficient live (via rope.damping)."""
@@ -416,9 +416,9 @@ class SimulationContext:
         if new_pig:
             self.pigment = new_pig
 
-    # ------------------------------------------------------------------
-    # Reset
-    # ------------------------------------------------------------------
+
+
+
 
     def reset(self) -> None:
         """Restore initial conditions."""

@@ -37,7 +37,7 @@ import os
 import pytest
 import numpy as np
 
-# Allow imports from the project root regardless of working directory.
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from physics.pendulum_solver import (
@@ -51,9 +51,9 @@ from physics.integrators import euler_step, rk4_step
 from utils.math_utils import Vector2, Vector3, Matrix3x3
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
+
+
+
 
 def make_undamped_solver(
     theta: float = math.radians(15.0),
@@ -70,9 +70,9 @@ def make_undamped_solver(
     return PendulumSolver(rope=rope, bucket=bucket, initial_state=state)
 
 
-# ===========================================================================
-# 1. Energy Conservation
-# ===========================================================================
+
+
+
 
 class TestEnergyConservation:
     """RK4 must conserve mechanical energy in the absence of dissipation."""
@@ -133,9 +133,9 @@ class TestEnergyConservation:
         assert abs((kinetic + potential) - total) < 1e-12
 
 
-# ===========================================================================
-# 2. Small-Angle Frequency (Period Validation)
-# ===========================================================================
+
+
+
 
 class TestSmallAngleFrequency:
     """
@@ -152,7 +152,7 @@ class TestSmallAngleFrequency:
         """
         L = 1.5
         g = 9.80665
-        theta_0 = math.radians(5.0)  # Small angle
+        theta_0 = math.radians(5.0)  
         solver = make_undamped_solver(theta=theta_0, length=L)
 
         dt = 0.001
@@ -161,26 +161,26 @@ class TestSmallAngleFrequency:
 
         analytical_period = 2.0 * math.pi * math.sqrt(L / g)
 
-        # Detect zero-crossings of theta - theta_0/2 to count half-periods
+
         crossings = []
-        prev_theta_dot = solver.state.theta_dot  # track theta_dot sign changes
+        prev_theta_dot = solver.state.theta_dot  
 
         for i in range(n_steps):
             solver.step(dt)
             curr_theta = solver.state.theta
-            # Detect sign change in θ̇ (angular velocity) = turning points of the swing.
-            # Each sign change of theta_dot marks one half-period boundary.
+
+
             if prev_theta_dot * solver.state.theta_dot < 0 and i > 100:
                 crossings.append(solver.state.time)
             prev_theta_dot = solver.state.theta_dot
 
-        # Need at least 4 crossings for 2 full periods
+
         assert len(crossings) >= 4, (
             f"Not enough sign changes detected to measure period. "
             f"Got {len(crossings)} crossings."
         )
 
-        # Average period from consecutive half-period intervals
+
         half_periods = [crossings[i+1] - crossings[i] for i in range(len(crossings)-1)]
         measured_period = 2.0 * float(np.mean(half_periods))
 
@@ -192,9 +192,9 @@ class TestSmallAngleFrequency:
         )
 
 
-# ===========================================================================
-# 3. Planar Motion
-# ===========================================================================
+
+
+
 
 class TestPlanarMotion:
     """
@@ -218,9 +218,9 @@ class TestPlanarMotion:
             )
 
 
-# ===========================================================================
-# 4. Rope Tension
-# ===========================================================================
+
+
+
 
 class TestRopeTension:
 
@@ -255,20 +255,20 @@ class TestRopeTension:
         """Rope slack flag must set when tension is negative."""
         rope = Rope(length=1.0, damping=0.0)
         bucket = Bucket(mass=1.0, drag_coefficient=0.0, frontal_area=0.01)
-        # Force a state where θ > 90°  and pendulum has upward inertia.
-        # At θ=170° (nearly inverted), the gravity component pulls away from pivot.
+
+
         state = PendulumState(theta=math.radians(170.0), phi=0.0, theta_dot=0.0, phi_dot=0.0)
         solver = PendulumSolver(rope=rope, bucket=bucket, initial_state=state)
 
-        # For nearly inverted pendulum, cos(170°) ≈ −0.985 → T = m(0 + g·(−0.985)) < 0
+
         assert solver.state.rope_slack is True, (
             f"Expected slack rope for nearly-inverted pendulum, T={solver.state.tension:.4f} N"
         )
 
 
-# ===========================================================================
-# 5. Damping — Monotonic Energy Decrease
-# ===========================================================================
+
+
+
 
 class TestDamping:
 
@@ -289,11 +289,11 @@ class TestDamping:
         solver = PendulumSolver(rope=rope, bucket=bucket, initial_state=state)
 
         dt = 0.01
-        block_size = 50  # check energy decrease every 0.5 s block
+        block_size = 50  
 
         _, _, E_block_start = solver.get_energy()
 
-        for block in range(10):  # 10 blocks = 5 seconds total
+        for block in range(10):  
             for _ in range(block_size):
                 solver.step(dt)
             _, _, E_block_end = solver.get_energy()
@@ -315,7 +315,7 @@ class TestDamping:
         solver = PendulumSolver(rope=rope, bucket=bucket, initial_state=state)
 
         dt = 0.01
-        for _ in range(5000):  # 50 seconds of simulation
+        for _ in range(5000):  
             solver.step(dt)
 
         speed = solver.get_speed()
@@ -324,9 +324,9 @@ class TestDamping:
         )
 
 
-# ===========================================================================
-# 6. Integrator Comparison (RK4 vs Euler)
-# ===========================================================================
+
+
+
 
 class TestIntegratorComparison:
 
@@ -343,24 +343,24 @@ class TestIntegratorComparison:
         dt = 0.01
         n_steps = int(10.0 / dt)
 
-        # Create two solvers — one RK4, one we'll manually integrate with Euler.
+
         solver_rk4 = make_undamped_solver(theta=theta_0, length=L)
         solver_euler = make_undamped_solver(theta=theta_0, length=L)
 
         _, _, E0 = solver_rk4.get_energy()
 
-        # Run RK4 solver normally
+
         for _ in range(n_steps):
             solver_rk4.step(dt)
 
-        # Run Euler manually on the same derivative function
+
         y_euler = solver_euler.state.to_array()
         t = 0.0
         for _ in range(n_steps):
             y_euler = euler_step(solver_euler._derivatives, t, y_euler, dt)
             t += dt
 
-        # Compute Euler final energy
+
         theta_e, _, td_e, pd_e = y_euler
         KE_e = 0.5 * L**2 * (td_e**2 + (math.sin(theta_e) * pd_e)**2)
         PE_e = -g * L * math.cos(theta_e)
@@ -374,9 +374,9 @@ class TestIntegratorComparison:
         )
 
 
-# ===========================================================================
-# 7. Velocity Direction Validation
-# ===========================================================================
+
+
+
 
 class TestVelocityCalculation:
 
@@ -387,7 +387,7 @@ class TestVelocityCalculation:
         """
         rope = Rope(length=1.0, damping=0.0)
         bucket = Bucket(mass=1.0, drag_coefficient=0.0, frontal_area=0.01)
-        # At π/2 with positive θ̇, the bucket swings toward inverted position → moves up
+
         state = PendulumState(theta=math.pi / 2, phi=0.0, theta_dot=1.0, phi_dot=0.0)
         solver = PendulumSolver(rope=rope, bucket=bucket, initial_state=state)
 
@@ -418,9 +418,9 @@ class TestVelocityCalculation:
         )
 
 
-# ===========================================================================
-# 8. Vector3 Spherical Round-Trip
-# ===========================================================================
+
+
+
 
 class TestVector3Spherical:
 
@@ -443,9 +443,9 @@ class TestVector3Spherical:
         assert abs(phi2 - phi) < 1e-12, f"phi: {phi} → {phi2}"
 
 
-# ===========================================================================
-# 9. Component Validation
-# ===========================================================================
+
+
+
 
 class TestComponentValidation:
 

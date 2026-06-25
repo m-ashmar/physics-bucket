@@ -44,9 +44,9 @@ from color.pigment_mixer import ColorCanvas
 from color.paint_material import PaintMaterial
 
 
-# ---------------------------------------------------------------------------
-# SplatParams — lightweight splat descriptor for batch rasterization
-# ---------------------------------------------------------------------------
+
+
+
 
 @dataclass
 class SplatParams:
@@ -59,9 +59,9 @@ class SplatParams:
     volume: float
 
 
-# ---------------------------------------------------------------------------
-# Tile-Binned Rasterizer — NumPy reference implementation
-# ---------------------------------------------------------------------------
+
+
+
 
 class TileBinnedRasterizer:
     """
@@ -94,15 +94,15 @@ class TileBinnedRasterizer:
         self.n_tiles_c = (canvas.W + tile_size - 1) // tile_size
         self.n_tiles   = self.n_tiles_r * self.n_tiles_c
 
-        # Pre-allocated tile accumulation buffers
+
         self._tile_wet  = np.zeros((self.n_tiles, tile_size, tile_size), dtype=np.float64)
         self._tile_K    = np.zeros((self.n_tiles, tile_size, tile_size, 3), dtype=np.float64)
         self._tile_S    = np.zeros((self.n_tiles, tile_size, tile_size, 3), dtype=np.float64)
-        self._tile_vol  = np.zeros(self.n_tiles, dtype=np.float64)  # total volume per tile
+        self._tile_vol  = np.zeros(self.n_tiles, dtype=np.float64)  
 
-    # ------------------------------------------------------------------
-    # Step 1: Assign tile IDs to impact positions
-    # ------------------------------------------------------------------
+
+
+
 
     def assign_tiles(
         self, splat_params: List[SplatParams]
@@ -122,7 +122,7 @@ class TileBinnedRasterizer:
         rows = np.array([s.center_row for s in splat_params], dtype=np.int32)
         cols = np.array([s.center_col for s in splat_params], dtype=np.int32)
 
-        # Clamp to canvas bounds
+
         rows = np.clip(rows, 0, self.canvas.H - 1)
         cols = np.clip(cols, 0, self.canvas.W - 1)
 
@@ -131,9 +131,9 @@ class TileBinnedRasterizer:
         tile_ids = tile_r * self.n_tiles_c + tile_c
         return tile_ids.astype(np.int32)
 
-    # ------------------------------------------------------------------
-    # Step 2: Sort splats by tile ID (GPU radix sort equivalent)
-    # ------------------------------------------------------------------
+
+
+
 
     @staticmethod
     def sort_by_tile(
@@ -149,9 +149,9 @@ class TileBinnedRasterizer:
         sorted_tiles  = tile_ids[order]
         return sorted_splats, sorted_tiles
 
-    # ------------------------------------------------------------------
-    # Step 3: Per-tile accumulation
-    # ------------------------------------------------------------------
+
+
+
 
     def _accumulate_tile(
         self,
@@ -177,12 +177,12 @@ class TileBinnedRasterizer:
         S_in = material.S_rgb.astype(np.float64)
 
         for sp in splats:
-            # Build ellipse mask for this tile region
-            # Local coordinates within the tile
+
+
             local_row = sp.center_row - origin_r
             local_col = sp.center_col - origin_c
 
-            # Ellipse parameters
+
             if sp.a_px < 0.5 or sp.b_px < 0.5:
                 continue
 
@@ -191,7 +191,7 @@ class TileBinnedRasterizer:
             inv_a2 = 1.0 / (sp.a_px ** 2)
             inv_b2 = 1.0 / (sp.b_px ** 2)
 
-            # Compute pixels within this tile that the ellipse covers
+
             r_lo = max(0, int(local_row - sp.a_px) - 1)
             r_hi = min(T, int(local_row + sp.a_px) + 2)
             c_lo = max(0, int(local_col - sp.b_px) - 1)
@@ -200,7 +200,7 @@ class TileBinnedRasterizer:
             if r_lo >= r_hi or c_lo >= c_hi:
                 continue
 
-            # Vectorised ellipse test over tile sub-region
+
             rs = np.arange(r_lo, r_hi, dtype=np.float64) - local_row
             cs = np.arange(c_lo, c_hi, dtype=np.float64) - local_col
             dx, dy = np.meshgrid(cs, rs)
@@ -213,11 +213,11 @@ class TileBinnedRasterizer:
             p_sum = profile.sum()
             if p_sum < 1e-20:
                 continue
-            profile /= p_sum  # Normalise within tile region
+            profile /= p_sum  
 
-            # Volume-weighted K/S accumulation
-            vol_pp = profile * sp.volume  # (rH, cW)
-            wet_slice = wet_buf[r_lo:r_hi, c_lo:c_hi]  # (rH, cW)
+
+            vol_pp = profile * sp.volume  
+            wet_slice = wet_buf[r_lo:r_hi, c_lo:c_hi]  
 
             wet_new = wet_slice + vol_pp
             vol_pp3 = vol_pp[..., np.newaxis]
@@ -236,9 +236,9 @@ class TileBinnedRasterizer:
 
             wet_buf[r_lo:r_hi, c_lo:c_hi] = wet_new
 
-    # ------------------------------------------------------------------
-    # Step 4: Flush tile buffers to global canvas
-    # ------------------------------------------------------------------
+
+
+
 
     def _flush_tile(self, tile_id: int) -> None:
         """
@@ -253,7 +253,7 @@ class TileBinnedRasterizer:
         r1 = min(r0 + T, self.canvas.H)
         c1 = min(c0 + T, self.canvas.W)
 
-        # Effective tile size (boundary tiles may be smaller)
+
         er = r1 - r0
         ec = c1 - c0
 
@@ -276,14 +276,14 @@ class TileBinnedRasterizer:
             (S_old * wet_old3 + S_new * new_wet3) / safe_total
         ).astype(np.float32)
 
-        # Clear tile buffer
+
         self._tile_wet[tile_id, :er, :ec] = 0.0
         self._tile_K[tile_id, :er, :ec]   = 0.0
         self._tile_S[tile_id, :er, :ec]   = 0.0
 
-    # ------------------------------------------------------------------
-    # Main entry point: rasterize a batch of splats
-    # ------------------------------------------------------------------
+
+
+
 
     def rasterize_batch(
         self,
@@ -306,13 +306,13 @@ class TileBinnedRasterizer:
         if not splat_params:
             return 0
 
-        # Step 1: Assign tile IDs
+
         tile_ids = self.assign_tiles(splat_params)
 
-        # Step 2: Sort by tile (GPU radix sort equivalent)
+
         sorted_splats, sorted_tiles = self.sort_by_tile(splat_params, tile_ids)
 
-        # Step 3: Per-tile accumulation (grouped run of same tile)
+
         active_tiles = set()
         i = 0
         N = len(sorted_splats)
@@ -325,16 +325,16 @@ class TileBinnedRasterizer:
             active_tiles.add(tid)
             i = j
 
-        # Step 4: Flush only dirty tiles
+
         for tid in active_tiles:
             self._flush_tile(tid)
 
         return N
 
 
-# ---------------------------------------------------------------------------
-# Taichi GPU backend (stub — requires pip install taichi)
-# ---------------------------------------------------------------------------
+
+
+
 
 class TaichiTileBinnedRasterizer:
     """
@@ -383,9 +383,9 @@ class TaichiTileBinnedRasterizer:
         return self._gpu
 
 
-# ---------------------------------------------------------------------------
-# Performance benchmark
-# ---------------------------------------------------------------------------
+
+
+
 
 class Benchmark6C:
     """Compare tile-binned vs per-splat rasterization throughput."""
@@ -421,7 +421,7 @@ class Benchmark6C:
             for _ in range(n_splats)
         ]
 
-        # Phase 3 approach: per-splat deposit
+
         from canvas.mask import EllipseMaskGenerator
         gen = EllipseMaskGenerator()
         t0 = time.perf_counter()
@@ -433,7 +433,7 @@ class Benchmark6C:
             mixer.deposit(mask, r0, c0, sp.volume, pigment)
         t_per_splat = time.perf_counter() - t0
 
-        # 6C approach: tile-binned batch
+
         canvas6c = ColorCanvas(width_px=canvas_size, height_px=canvas_size, material=mat)
         rasterizer = TileBinnedRasterizer(canvas6c, tile_size=32)
         t0 = time.perf_counter()

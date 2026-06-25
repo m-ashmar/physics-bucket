@@ -42,9 +42,9 @@ from particles.particle_system import ParticleSystem
 from utils.math_utils import Vector3
 
 
-# ---------------------------------------------------------------------------
-# Emitter
-# ---------------------------------------------------------------------------
+
+
+
 
 class Emitter:
     """
@@ -86,16 +86,16 @@ class Emitter:
         )
         self._rng = np.random.default_rng(rng_seed)
 
-        # Sub-frame accumulator — carries the fractional particle count
-        # between steps so the long-run average equals emission_rate exactly.
+
+
         self._accumulator: float = 0.0
 
-        # Statistics
+
         self.total_emitted: int = 0
 
-    # ------------------------------------------------------------------
-    # Primary API
-    # ------------------------------------------------------------------
+
+
+
 
     def process(
         self,
@@ -117,7 +117,7 @@ class Emitter:
         if self._system.is_full:
             return 0
 
-        # Accumulate fractional particles
+
         self._accumulator += self.emission_rate * dt
         n_to_emit = int(self._accumulator)
         self._accumulator -= n_to_emit
@@ -125,14 +125,14 @@ class Emitter:
         if n_to_emit <= 0:
             return 0
 
-        # Clamp to available pool slots
+
         n_available = len(self._system._free_list)
         n_to_emit = min(n_to_emit, n_available)
 
         if n_to_emit == 0:
             return 0
 
-        # Build batch arrays
+
         positions  = self._sample_positions(bucket_position, n_to_emit)
         velocities = self._sample_velocities(bucket_velocity, n_to_emit)
         colors     = np.tile(self.color, (n_to_emit, 1))
@@ -146,9 +146,9 @@ class Emitter:
         self.total_emitted += n_actual
         return n_actual
 
-    # ------------------------------------------------------------------
-    # Sampling helpers
-    # ------------------------------------------------------------------
+
+
+
 
     def _sample_positions(
         self, bucket_position: Vector3, n: int
@@ -163,13 +163,13 @@ class Emitter:
         """
         hole_radius = ParticleConfig.HOLE_RADIUS
 
-        # Uniform disk sampling
+
         u = self._rng.random(n).astype(np.float32)
         v = self._rng.random(n).astype(np.float32)
         r = hole_radius * np.sqrt(u)
         angle = 2.0 * math.pi * v
 
-        # Disk lies in the XZ plane (bucket hole points downward along -Y)
+
         dx = r * np.cos(angle)
         dz = r * np.sin(angle)
         dy = np.zeros(n, dtype=np.float32)
@@ -207,17 +207,17 @@ class Emitter:
             size=(n, 3),
         ).astype(np.float32)
 
-        # Y jitter replaced by deterministic downward exit
+
         jitter_xz[:, 1] = 0.0
 
         exit_component = np.zeros((n, 3), dtype=np.float32)
-        exit_component[:, 1] = -self.exit_speed  # Paint falls downward
+        exit_component[:, 1] = -self.exit_speed  
 
         return base_vel + exit_component + jitter_xz
 
-    # ------------------------------------------------------------------
-    # Configuration
-    # ------------------------------------------------------------------
+
+
+
 
     def set_color(self, rgba: np.ndarray) -> None:
         """Change the paint colour.  rgba must be a (4,) float32 in [0, 1]."""

@@ -22,9 +22,9 @@ from typing import Dict
 import numpy as np
 
 
-# ---------------------------------------------------------------------------
-# PaintMaterial
-# ---------------------------------------------------------------------------
+
+
+
 
 @dataclass
 class PaintMaterial:
@@ -40,11 +40,11 @@ class PaintMaterial:
         surface_tension: σ (N/m). Controls We number and satellites.
     """
     name: str
-    K_rgb: np.ndarray   # (3,) float64
-    S_rgb: np.ndarray   # (3,) float64
-    viscosity: float = 0.10          # Pa·s  — medium acrylic
-    density: float = 1300.0         # kg/m³
-    surface_tension: float = 0.035  # N/m
+    K_rgb: np.ndarray   
+    S_rgb: np.ndarray   
+    viscosity: float = 0.10          
+    density: float = 1300.0         
+    surface_tension: float = 0.035  
 
     def __post_init__(self) -> None:
         self.K_rgb = np.asarray(self.K_rgb, dtype=np.float64)
@@ -74,9 +74,9 @@ class PaintMaterial:
                 f"R_opaque=[{r[0]:.3f},{r[1]:.3f},{r[2]:.3f}])")
 
 
-# ---------------------------------------------------------------------------
-# PigmentLibrary — pre-computed K/S for 5 standard pigments
-# ---------------------------------------------------------------------------
+
+
+
 
 class PigmentLibrary:
     """
@@ -95,8 +95,8 @@ class PigmentLibrary:
         """High scattering, very low absorption — nearly perfect white."""
         return PaintMaterial(
             name="Titanium White",
-            K_rgb=np.array([0.02, 0.02, 0.02]),   # Near-zero absorption
-            S_rgb=np.array([15.0, 15.0, 15.0]),   # Very high scattering
+            K_rgb=np.array([0.02, 0.02, 0.02]),   
+            S_rgb=np.array([15.0, 15.0, 15.0]),   
             viscosity=0.08,
         )
 

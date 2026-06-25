@@ -38,9 +38,9 @@ from typing import Tuple
 import numpy as np
 
 
-# ---------------------------------------------------------------------------
-# EllipseMaskGenerator
-# ---------------------------------------------------------------------------
+
+
+
 
 class EllipseMaskGenerator:
     """
@@ -96,9 +96,9 @@ class EllipseMaskGenerator:
         a_px = max(float(a_px), min_radius_px)
         b_px = max(float(b_px), min_radius_px)
 
-        # Bounding box (ceil to include all touched pixels)
+
         half_w = math.ceil(a_px) + 1
-        half_h = math.ceil(a_px) + 1   # Use max axis for square bbox
+        half_h = math.ceil(a_px) + 1   
 
         row0 = int(math.floor(center_row)) - half_h
         col0 = int(math.floor(center_col)) - half_w
@@ -106,34 +106,34 @@ class EllipseMaskGenerator:
         mH = 2 * half_h + 1
         mW = 2 * half_w + 1
 
-        # Pixel grid relative to bbox top-left
+
         cols = np.arange(mW, dtype=np.float32)
         rows = np.arange(mH, dtype=np.float32)
-        gc, gr = np.meshgrid(cols, rows)   # (mH, mW)
+        gc, gr = np.meshgrid(cols, rows)   
 
-        # Offset from splat centre (fractional pixel coordinates)
+
         dc = gc - (center_col - col0)
         dr = gr - (center_row - row0)
 
-        # Rotate into ellipse frame
+
         cos_a = math.cos(angle_rad)
         sin_a = math.sin(angle_rad)
 
-        # u = component along major axis, v = component along minor axis
-        u =  dc * cos_a + dr * sin_a   # major direction
-        v = -dc * sin_a + dr * cos_a   # minor direction
 
-        # Normalised squared distance from centre
-        d_sq = (u / a_px) ** 2 + (v / b_px) ** 2   # (mH, mW)
+        u =  dc * cos_a + dr * sin_a   
+        v = -dc * sin_a + dr * cos_a   
 
-        # Raised-cosine gradient profile: zero outside ellipse (d>1), smooth inside
+
+        d_sq = (u / a_px) ** 2 + (v / b_px) ** 2   
+
+
         d = np.sqrt(np.clip(d_sq, 0.0, None))
         profile = np.where(d <= 1.0, np.cos(0.5 * math.pi * d) ** 2, 0.0)
 
-        # ── NORMALISE (roadmap hard requirement) ─────────────────────────
+
         total = float(profile.sum())
         if total < 1e-10:
-            # Degenerate: single pixel
+
             mask = np.zeros((mH, mW), dtype=np.float32)
             mask[half_h, half_w] = 1.0
         else:

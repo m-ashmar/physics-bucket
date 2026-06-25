@@ -30,9 +30,9 @@ from simulation.main_loop import MainLoop, RenderBridge
 from config import CanvasConfig
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 def fast_config(**kwargs) -> SimulationConfig:
     """
@@ -45,15 +45,15 @@ def fast_config(**kwargs) -> SimulationConfig:
         max_particles=5000,
         dt=0.01,
         run_duration=10.0,
-        noise_amplitude=0.0,   # Disable noise for speed
+        noise_amplitude=0.0,   
     )
     defaults.update(kwargs)
     return SimulationConfig(**defaults)
 
 
-# ===========================================================================
-# Criterion 1 — 60s run: zero NaN, Inf, or exception
-# ===========================================================================
+
+
+
 
 class TestSmokeTest:
 
@@ -115,9 +115,9 @@ class TestSmokeTest:
         assert float(rgb.max()) <= 1.0, f"Canvas RGB above 1: {rgb.max()}"
 
 
-# ===========================================================================
-# Criterion 2 — Determinism: two runs with same seed → bit-identical canvas
-# ===========================================================================
+
+
+
 
 class TestDeterminism:
 
@@ -166,13 +166,13 @@ class TestDeterminism:
         cfg = fast_config(seed=42)
         n_steps = int(3.0 / cfg.dt)
 
-        # Run 1: fresh context
+
         ctx_fresh = SimulationContext(cfg)
         for _ in range(n_steps):
             ctx_fresh.step()
         wet_fresh = ctx_fresh.canvas.Wet_Volume.copy()
 
-        # Run 2: reset the same context
+
         ctx_fresh.reset()
         for _ in range(n_steps):
             ctx_fresh.step()
@@ -185,9 +185,9 @@ class TestDeterminism:
         )
 
 
-# ===========================================================================
-# Criterion 3 — Particle budget never exceeded
-# ===========================================================================
+
+
+
 
 class TestParticleBudget:
 
@@ -220,7 +220,7 @@ class TestParticleBudget:
             ctx.step()
             counts.append(len(ctx.particles.active_indices))
 
-        # Should have emitted at least some particles
+
         assert max(counts) > 0, "No particles were ever emitted"
 
     def test_satellite_emission_within_budget(self):
@@ -230,7 +230,7 @@ class TestParticleBudget:
         """
         cfg = fast_config(
             max_particles=5000,
-            material_name="metal",  # Low K_critical → lots of satellites
+            material_name="metal",  
             run_duration=5.0,
         )
         ctx = SimulationContext(cfg)
@@ -242,9 +242,9 @@ class TestParticleBudget:
                 f"Satellite emission breached budget: {n} > {cfg.max_particles}"
 
 
-# ===========================================================================
-# Criterion 4 — Paint depletion terminates emission correctly
-# ===========================================================================
+
+
+
 
 class TestPaintDepletion:
 
@@ -253,11 +253,11 @@ class TestPaintDepletion:
         Roadmap criterion 4: After paint_volume is exhausted, no new
         particles must be emitted.
         """
-        # Start with tiny paint volume — will run out quickly
+
         cfg = fast_config(paint_volume=1e-6, max_particles=5000)
         ctx = SimulationContext(cfg)
 
-        # Run until empty
+
         for _ in range(int(30.0 / cfg.dt)):
             ctx.step()
             if ctx.paint_volume.is_empty:
@@ -265,14 +265,14 @@ class TestPaintDepletion:
 
         assert ctx.paint_volume.is_empty, "Paint should be depleted after 30s"
 
-        # After depletion: record particle count and run 200 more steps
+
         n_at_depletion = len(ctx.particles.active_indices)
         for _ in range(200):
             ctx.step()
         n_after = len(ctx.particles.active_indices)
 
-        # After depletion, only canvas impacts should reduce count
-        # (emission is zero). Count must not increase.
+
+
         assert n_after <= n_at_depletion, (
             f"Emission continued after depletion: "
             f"count grew from {n_at_depletion} to {n_after}"
@@ -300,9 +300,9 @@ class TestPaintDepletion:
         assert ctx.total_impacts > 0, "Expected at least one canvas impact"
 
 
-# ===========================================================================
-# Criterion 5 — RenderBridge produces correct-shaped outputs
-# ===========================================================================
+
+
+
 
 class TestRenderBridge:
 
@@ -346,7 +346,7 @@ class TestRenderBridge:
         wire = bridge.extract_pendulum_wire(rs)
 
         assert wire.shape == (2, 3), f"Expected (2,3), got {wire.shape}"
-        # Pivot is always at origin
+
         assert np.allclose(wire[0], [0, 0, 0])
 
     def test_hud_text_is_string(self):
@@ -362,9 +362,9 @@ class TestRenderBridge:
         assert isinstance(hud, str) and len(hud) > 0
 
 
-# ===========================================================================
-# Integration — MainLoop
-# ===========================================================================
+
+
+
 
 class TestMainLoop:
 
@@ -376,7 +376,7 @@ class TestMainLoop:
 
         assert 'canvas_rgb' in rs
         assert 'n_active' in rs
-        assert loop.sim_time >= 2.0 - cfg.dt  # Approximate
+        assert loop.sim_time >= 2.0 - cfg.dt  
 
     def test_mainloop_on_frame_callback(self):
         """on_frame callback must be called during run_for."""

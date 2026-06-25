@@ -53,9 +53,9 @@ from simulation.sim_config import SimulationConfig
 from simulation.sim_context import SimulationContext
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 def make_particle_system(n: int, seed: int = 0) -> ParticleSystem:
     ps = ParticleSystem(capacity=n + 100)
@@ -74,9 +74,9 @@ def make_color_canvas(W=128, H=128):
     return ColorCanvas(width_px=W, height_px=H, material=mat)
 
 
-# ===========================================================================
-# Milestone 6A — Vectorization Correctness
-# ===========================================================================
+
+
+
 
 class TestMilestone6A:
 
@@ -119,9 +119,9 @@ class TestMilestone6A:
         assert np.all(R >= 0) and np.all(R <= 1)
 
 
-# ===========================================================================
-# Milestone 6B — Numba JIT Kernels
-# ===========================================================================
+
+
+
 
 class TestMilestone6B:
 
@@ -134,21 +134,21 @@ class TestMilestone6B:
         pos  = rng.uniform(-1, 1, (n, 3)).astype(np.float32)
         vel  = rng.uniform(-2, 2, (n, 3)).astype(np.float32)
 
-        # NumPy reference: manual gravity + analytic drag
+
         pos_np = pos.copy()
         vel_np = vel.copy()
         dt = 0.005
-        # Manual step (same as integrate_analytic with noise=None)
+
         vel_np[:, 1] -= 9.80665 * dt
         speeds = np.linalg.norm(vel_np, axis=1, keepdims=True)
         vel_np /= (1.0 + 0.5 * speeds * dt)
         pos_np += vel_np * dt
 
-        # JIT version
+
         pos_jit = pos.copy()
         vel_jit = vel.copy()
         mask = np.ones(n + 100, dtype=np.bool_)
-        # Pad to capacity
+
         pos_pad = np.zeros((n + 100, 3), dtype=np.float32)
         vel_pad = np.zeros((n + 100, 3), dtype=np.float32)
         pos_pad[:n] = pos_jit
@@ -171,11 +171,11 @@ class TestMilestone6B:
         canvas_y = -1.0
 
         pos_old = rng.uniform(-2, 2, (N, 3)).astype(np.float32)
-        pos_old[:, 1] = np.abs(pos_old[:, 1]) + 0.01  # Start above canvas
+        pos_old[:, 1] = np.abs(pos_old[:, 1]) + 0.01  
 
         pos_new = pos_old.copy()
-        # Make every other particle cross the canvas
-        pos_new[::2, 1] = canvas_y - 0.1  # Cross downward
+
+        pos_new[::2, 1] = canvas_y - 0.1  
 
         active_mask = np.ones(N, dtype=np.bool_)
         hit_flags  = np.zeros(N, dtype=np.bool_)
@@ -184,14 +184,14 @@ class TestMilestone6B:
         _ccd_batch_jit(pos_old, pos_new, active_mask, canvas_y,
                        hit_flags, impact_pos)
 
-        # NumPy reference
+
         expected_hits = (pos_old[:, 1] > canvas_y) & (pos_new[:, 1] <= canvas_y)
 
         assert np.array_equal(hit_flags, expected_hits), (
             f"CCD mismatch: JIT={hit_flags.sum()} hits, NumPy={expected_hits.sum()}"
         )
 
-        # Impact positions must be at canvas_y for hit particles
+
         hit_idx = np.where(hit_flags)[0]
         assert np.allclose(impact_pos[hit_idx, 1], canvas_y, atol=1e-5)
 
@@ -230,7 +230,7 @@ class TestMilestone6B:
         assert float(mask.max()) > 0.0, "Ellipse fill produced empty mask"
         assert float(mask.min()) >= 0.0, "Ellipse fill produced negative values"
 
-        # Normalise and check sum
+
         if mask.sum() > 0:
             mask /= mask.sum()
             assert abs(mask.sum() - 1.0) < 1e-5

@@ -17,9 +17,9 @@ except ImportError:
 from simulation.sim_config import SimulationConfig
 from simulation.main_loop import MainLoop, RenderBridge
 
-# ---------------------------------------------------------------------------
-# 1. Initialize Simulation
-# ---------------------------------------------------------------------------
+
+
+
 from utils.logger import setup_logger
 logger = setup_logger("run_app")
 
@@ -36,18 +36,18 @@ cfg = SimulationConfig(backend=backend, noise_amplitude=0.5, dt=0.005)
 loop = MainLoop(cfg)
 
 if backend == "gpu":
-    # Hook up the Taichi rasterizer for GPU mode
+
     from perf.milestone_6c import TaichiTileBinnedRasterizer
     rasterizer = TaichiTileBinnedRasterizer(loop.context.canvas, tile_size=32)
-    # The actual Taichi kernels are pending, so we don't assign loop.context.rasterizer
-    # This forces sim_context to use the much faster NumPy PigmentMixer.deposit fallback
+
+
     print("Taichi initialized but kernels pending. Using fast NumPy fallback for 60 FPS.")
 
 bridge = RenderBridge(cfg.canvas_width_px, cfg.canvas_height_px)
 
-# ---------------------------------------------------------------------------
-# 2. Setup VisPy 3D Scene
-# ---------------------------------------------------------------------------
+
+
+
 canvas = scene.SceneCanvas(
     keys='interactive', 
     title='Pendulum Paint Bucket Simulation',
@@ -56,7 +56,7 @@ canvas = scene.SceneCanvas(
     bgcolor='black'
 )
 
-# 3D Turntable view
+
 view = canvas.central_widget.add_view()
 view.camera = scene.TurntableCamera(
     elevation=20, 
@@ -65,7 +65,7 @@ view.camera = scene.TurntableCamera(
     center=(0, -1, 0)
 )
 
-# --- Controllers Logging ---
+
 @canvas.events.mouse_press.connect
 def on_mouse_press(event):
     logger.debug(f"[CONTROLLER] Mouse pressed at {event.pos} with button {event.button}")
@@ -80,16 +80,16 @@ def on_key_press(event):
     if event.key.name == 'Escape':
         logger.info("Escape key pressed. Exiting...")
         app.quit()
-        
+
 @canvas.events.close.connect
 def on_close(event):
     logger.info("Canvas window closed by user.")
 
-# --- Visuals ---
 
-# A) Canvas plane (Image drawn in 3D space)
-# VisPy Image visual is 2D, but we can put it in 3D with a transform
-# Canvas size in world units
+
+
+
+
 w_w = cfg.canvas_world_w
 w_h = cfg.canvas_world_h
 px_w = cfg.canvas_width_px
@@ -100,28 +100,28 @@ image_visual = scene.visuals.Image(
     parent=view.scene, 
     method='subdivide'
 )
-# The image is by default in the XY plane. 
-# Our world has Y as UP, and X,Z as horizontal. 
-# We need to rotate the image so it lies flat on the XZ plane at Y = canvas_y.
+
+
+
 transform = scene.transforms.MatrixTransform()
-# 1. Scale pixels to world size
+
 transform.scale((w_w / px_w, w_h / px_h, 1.0))
-# 2. Translate so center of image is at origin
+
 transform.translate((-w_w / 2, -w_h / 2, 0))
-# 3. Rotate 90 degrees around X to lie flat on XZ plane
+
 transform.rotate(90, (1, 0, 0))
-# 4. Translate down to canvas Y position
+
 transform.translate((0, cfg.canvas_y, 0))
 image_visual.transform = transform
 
-# B) Particle Cloud
+
 scatter = scene.visuals.Markers(parent=view.scene, spherical=True)
 
-# C) Pendulum Wire & Bucket
+
 line = scene.visuals.Line(parent=view.scene, width=2.0)
 bucket_vis = scene.visuals.Sphere(radius=0.15, color=(0.8, 0.8, 0.8, 1.0), parent=view.scene)
 
-# D) HUD Text
+
 text = scene.visuals.Text(
     text='', 
     parent=canvas.scene, 
@@ -132,21 +132,21 @@ text = scene.visuals.Text(
     font_size=12
 )
 
-# ---------------------------------------------------------------------------
-# 3. Main Loop Callback
-# ---------------------------------------------------------------------------
+
+
+
 def on_timer(event):
     import time
     t_start = time.perf_counter()
-    # Advance physics by real elapsed time
+
     rs = loop.tick()
-    
-    # 1. Update Canvas Texture (Throttled via color_update_hz)
+
+
     if rs.get('color_updated', True):
         tex = bridge.extract_canvas_texture(rs)
         image_visual.set_data(tex)
-    
-    # 2. Update Particles
+
+
     cloud = bridge.extract_particle_cloud(rs)
     pos = cloud['positions']
     colors = cloud['colors']
@@ -160,27 +160,27 @@ def on_timer(event):
         )
     else:
         scatter.set_data(pos=np.empty((0,3)), face_color=np.empty((0,4)))
-        
-    # 3. Update Pendulum Wire & Bucket
-    wire = bridge.extract_pendulum_wire(rs)  # (2, 3) array: [pivot, bucket]
+
+
+    wire = bridge.extract_pendulum_wire(rs)  
     line.set_data(pos=wire, color=(0.8, 0.8, 0.8, 1.0))
-    
+
     bucket_vis.transform = scene.transforms.MatrixTransform()
     bucket_vis.transform.translate(wire[1])
-    
-    # 4. Update HUD
+
+
     hud_str = bridge.extract_hud_text(rs)
     hud_str += f"\nFPS: {loop.fps:.1f}\nBackend: {cfg.backend.upper()}"
     text.text = hud_str
-    
+
     t_end = time.perf_counter()
     render_ms = (t_end - t_start) * 1000
     if render_ms > 20:
         logger.debug(f"Slow render: {render_ms:.1f}ms (Extract textures and geometry)")
 
-# ---------------------------------------------------------------------------
-# 4. Start Event Loop
-# ---------------------------------------------------------------------------
+
+
+
 logger.info("Starting real-time 3D renderer and event loop...")
 timer = app.Timer(interval='auto', connect=on_timer, start=True)
 

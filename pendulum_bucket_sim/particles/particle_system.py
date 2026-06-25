@@ -39,9 +39,9 @@ import numpy as np
 from config import ParticleConfig
 
 
-# ---------------------------------------------------------------------------
-# SpatialHash
-# ---------------------------------------------------------------------------
+
+
+
 
 class SpatialHash:
     """
@@ -82,13 +82,13 @@ class SpatialHash:
             raise ValueError(f"cell_size must be positive, got {cell_size}.")
         self.cell_size: float = cell_size
         self.table_size: int = table_size
-        # The hash table: list of particle-index lists, one per bucket.
+
         self._table: list[list[int]] = [[] for _ in range(table_size)]
         self._built: bool = False
 
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
+
+
+
 
     def _hash_cell(self, ix: int, iy: int, iz: int) -> int:
         """Map integer cell coordinates to a flat bucket index."""
@@ -101,9 +101,9 @@ class SpatialHash:
                 int(math.floor(pos[1] / h)),
                 int(math.floor(pos[2] / h)))
 
-    # ------------------------------------------------------------------
-    # Build
-    # ------------------------------------------------------------------
+
+
+
 
     def build(self, positions: np.ndarray, active: np.ndarray) -> None:
         """
@@ -115,7 +115,7 @@ class SpatialHash:
             positions:  (MAX_N, 3) float32 position array from ParticleSystem.
             active:     (MAX_N,)   bool    active-flag array from ParticleSystem.
         """
-        # Clear all buckets
+
         for bucket in self._table:
             bucket.clear()
 
@@ -132,9 +132,9 @@ class SpatialHash:
 
         self._built = True
 
-    # ------------------------------------------------------------------
-    # Query
-    # ------------------------------------------------------------------
+
+
+
 
     def query_radius(
         self,
@@ -162,7 +162,7 @@ class SpatialHash:
         h = self.cell_size
         r2 = radius * radius
 
-        # Range of cells that overlap the search sphere
+
         ix_min = int(math.floor((query_pos[0] - radius) / h))
         ix_max = int(math.floor((query_pos[0] + radius) / h))
         iy_min = int(math.floor((query_pos[1] - radius) / h))
@@ -180,10 +180,10 @@ class SpatialHash:
         if not candidates:
             return np.empty(0, dtype=np.int64)
 
-        # Exact distance filter (vectorised)
+
         cand_arr = np.array(candidates, dtype=np.int64)
-        diff = positions[cand_arr] - query_pos  # (k, 3)
-        dist_sq = np.einsum("ij,ij->i", diff, diff)  # (k,)
+        diff = positions[cand_arr] - query_pos  
+        dist_sq = np.einsum("ij,ij->i", diff, diff)  
         mask = dist_sq <= r2
         return cand_arr[mask]
 
@@ -213,9 +213,9 @@ class SpatialHash:
         ]
 
 
-# ---------------------------------------------------------------------------
-# ParticleSystem
-# ---------------------------------------------------------------------------
+
+
+
 
 class ParticleSystem:
     """
@@ -244,7 +244,7 @@ class ParticleSystem:
 
         self.capacity: int = capacity
 
-        # ── SoA core arrays ───────────────────────────────────────────────
+
         self.positions   = np.zeros((capacity, 3), dtype=np.float32)
         self.velocities  = np.zeros((capacity, 3), dtype=np.float32)
         self.colors      = np.zeros((capacity, 4), dtype=np.float32)
@@ -253,19 +253,19 @@ class ParticleSystem:
         self.ages        = np.zeros(capacity,      dtype=np.float32)
         self.active      = np.zeros(capacity,      dtype=bool)
 
-        # ── SPH extension fields (pre-allocated, unused until Phase 7+) ───
+
         self.densities   = np.zeros(capacity, dtype=np.float32)
         self.pressures   = np.zeros(capacity, dtype=np.float32)
         self.smoothing_h = np.full(capacity, 0.05, dtype=np.float32)
 
-        # ── Pool allocator free-list ───────────────────────────────────────
-        # All indices start free.
+
+
         self._free_list: deque[int] = deque(range(capacity))
         self._active_count: int = 0
 
-    # ------------------------------------------------------------------
-    # Properties
-    # ------------------------------------------------------------------
+
+
+
 
     @property
     def active_count(self) -> int:
@@ -282,9 +282,9 @@ class ParticleSystem:
         """Return a 1-D int64 array of all active slot indices."""
         return np.where(self.active)[0]
 
-    # ------------------------------------------------------------------
-    # Emission
-    # ------------------------------------------------------------------
+
+
+
 
     def emit(
         self,
@@ -373,9 +373,9 @@ class ParticleSystem:
         self._active_count += n_emit
         return indices
 
-    # ------------------------------------------------------------------
-    # Deallocation
-    # ------------------------------------------------------------------
+
+
+
 
     def kill(self, index: int) -> None:
         """
@@ -394,7 +394,7 @@ class ParticleSystem:
         """
         if len(indices) == 0:
             return
-        # Filter out any already-inactive indices to prevent double-free
+
         valid = indices[self.active[indices]]
         if len(valid) == 0:
             return
@@ -408,9 +408,9 @@ class ParticleSystem:
         self._free_list = deque(range(self.capacity))
         self._active_count = 0
 
-    # ------------------------------------------------------------------
-    # Diagnostics
-    # ------------------------------------------------------------------
+
+
+
 
     def memory_usage_bytes(self) -> int:
         """Return total bytes consumed by all SoA arrays."""

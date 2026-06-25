@@ -53,12 +53,12 @@ from utils.math_utils import Vector3
 from config import GRAVITY
 
 
-# ---------------------------------------------------------------------------
-# Fixtures & helpers
-# ---------------------------------------------------------------------------
 
-SMALL_CAP = 100    # Small pool for allocation tests
-MED_CAP   = 5_000  # Medium pool for kinematic tests
+
+
+
+SMALL_CAP = 100    
+MED_CAP   = 5_000  
 
 
 def make_system(capacity: int = MED_CAP) -> ParticleSystem:
@@ -85,9 +85,9 @@ def emit_one(
     return idx
 
 
-# ===========================================================================
-# 1. Pool Allocator Invariants
-# ===========================================================================
+
+
+
 
 class TestPoolAllocator:
 
@@ -116,7 +116,7 @@ class TestPoolAllocator:
         sys = make_system(SMALL_CAP)
         idx = emit_one(sys)
         sys.kill(idx)
-        sys.kill(idx)   # Should be a no-op
+        sys.kill(idx)   
         assert sys.active_count == 0
 
     def test_slot_reuse_after_kill(self):
@@ -145,9 +145,9 @@ class TestPoolAllocator:
         assert len(sys.active_indices) == 7
 
 
-# ===========================================================================
-# 2 & 3. Batch Operations & Pool Exhaustion
-# ===========================================================================
+
+
+
 
 class TestBatchAndExhaustion:
 
@@ -187,7 +187,7 @@ class TestBatchAndExhaustion:
     def test_emit_batch_truncates_to_available(self):
         """emit_batch should emit as many as possible without error if n > free slots."""
         sys = make_system(capacity=5)
-        n = 10  # More than capacity
+        n = 10  
         positions  = np.zeros((n, 3), dtype=np.float32)
         velocities = np.zeros((n, 3), dtype=np.float32)
         colors     = np.ones((n, 4),  dtype=np.float32)
@@ -198,9 +198,9 @@ class TestBatchAndExhaustion:
         assert sys.active_count == 5
 
 
-# ===========================================================================
-# 4 & 5. Spatial Hash Build and Query
-# ===========================================================================
+
+
+
 
 class TestSpatialHash:
 
@@ -254,10 +254,10 @@ class TestSpatialHash:
         radius = 0.4
         query = np.array([0.0, 0.0, 0.0], dtype=np.float32)
 
-        # SpatialHash result
+
         hash_result = set(sh.query_radius(query, radius, sys.positions).tolist())
 
-        # Brute-force result
+
         active_idx = sys.active_indices
         diffs = sys.positions[active_idx] - query
         dists = np.linalg.norm(diffs, axis=1)
@@ -291,9 +291,9 @@ class TestSpatialHash:
             SpatialHash(cell_size=-0.1)
 
 
-# ===========================================================================
-# 7 & 8. Kinematics
-# ===========================================================================
+
+
+
 
 class TestKinematics:
 
@@ -312,10 +312,10 @@ class TestKinematics:
         y0 = 5.0
         sys = make_system(10)
         idx = emit_one(sys, pos=(0.0, y0, 0.0), vel=(0.0, 0.0, 0.0), radius=0.0)
-        sys.radii[idx] = 0.0  # Force zero frontal area → zero drag
+        sys.radii[idx] = 0.0  
 
         dt = 0.001
-        n_steps = 1000  # 1.0 second
+        n_steps = 1000  
         g = GRAVITY
 
         for _ in range(n_steps):
@@ -379,9 +379,9 @@ class TestKinematics:
         )
 
 
-# ===========================================================================
-# 10 & 11. Collision Detection and Impact Data
-# ===========================================================================
+
+
+
 
 class TestCollisionDetection:
 
@@ -441,9 +441,9 @@ class TestCollisionDetection:
         assert all(data['speeds'] >= 0), "Impact speed must be non-negative."
 
 
-# ===========================================================================
-# 12–15. Emitter
-# ===========================================================================
+
+
+
 
 class TestEmitter:
 
@@ -478,7 +478,7 @@ class TestEmitter:
             pytest.skip("No particles emitted — rate too low for this dt.")
 
         active_idx = sys.active_indices
-        # x-velocity should be approximately bucket_vel.x (jitter=0)
+
         mean_vx = float(np.mean(sys.velocities[active_idx, 0]))
         assert abs(mean_vx - bucket_vel.x) < 0.01, (
             f"Mean vx {mean_vx:.4f} ≠ bucket vx {bucket_vel.x}"

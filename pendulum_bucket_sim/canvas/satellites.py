@@ -45,9 +45,9 @@ from canvas.canvas import CanvasMaterial
 from config import CanvasConfig
 
 
-# ---------------------------------------------------------------------------
-# SecondaryDropletEmitter
-# ---------------------------------------------------------------------------
+
+
+
 
 class SecondaryDropletEmitter:
     """
@@ -81,17 +81,17 @@ class SecondaryDropletEmitter:
         self.satellite_mass_frac = satellite_mass_frac
         self._rng = np.random.default_rng(rng_seed)
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
+
+
+
 
     def generate(
         self,
-        impact_pos: np.ndarray,       # (3,) world XYZ
-        v_impact: np.ndarray,         # (3,) m/s at impact
-        mass: float,                  # kg — primary droplet mass
-        radius: float,                # m  — primary droplet radius
-        K: float,                     # splash parameter
+        impact_pos: np.ndarray,       
+        v_impact: np.ndarray,         
+        mass: float,                  
+        radius: float,                
+        K: float,                     
         material: CanvasMaterial,
     ) -> List[dict]:
         """
@@ -116,38 +116,38 @@ class SecondaryDropletEmitter:
         if K <= material.K_critical:
             return []
 
-        # Number of satellites proportional to excess energy
+
         excess = (K - material.K_critical) / material.K_critical
         N = int(round(min(self.N_max * excess, self.N_max)))
         N = max(1, N)
 
-        # Velocity decomposition
+
         v = np.asarray(v_impact, dtype=np.float64)
         normal = np.array([0.0, 1.0, 0.0])
         v_n_scalar = float(np.dot(v, normal))
         v_tang_vec = v - v_n_scalar * normal
         v_t = float(np.linalg.norm(v_tang_vec))
 
-        # Satellite mass and radius
+
         sat_total_mass = mass * self.satellite_mass_frac
         sat_mass = sat_total_mass / N
-        sat_radius = radius * 0.3    # Satellites are 30% the primary radius
+        sat_radius = radius * 0.3    
 
-        # Spawn position: just above canvas plane
+
         pos = np.asarray(impact_pos, dtype=np.float32).copy()
-        pos[1] = self.canvas_y + 0.001   # 1mm above canvas to avoid immediate re-hit
+        pos[1] = self.canvas_y + 0.001   
 
         satellites = []
 
         if v_t < 0.3:
-            # ── Corona spray (normal impact) ──────────────────────────
+
             for i in range(N):
                 theta = 2.0 * math.pi * i / N
-                # Add small random jitter to angle
+
                 theta += self._rng.uniform(-math.pi / N, math.pi / N)
                 vx = self.corona_speed * math.cos(theta)
                 vz = self.corona_speed * math.sin(theta)
-                vy = self.corona_speed * 0.3   # Small upward bounce
+                vy = self.corona_speed * 0.3   
 
                 satellites.append({
                     'position': pos.copy(),
@@ -156,15 +156,15 @@ class SecondaryDropletEmitter:
                     'radius': sat_radius,
                 })
         else:
-            # ── Forward cone (angled impact) ──────────────────────────
+
             v_t_dir = v_tang_vec / (v_t + 1e-12)
 
             for _ in range(N):
-                # Random direction within cone
+
                 phi   = self._rng.uniform(0, 2.0 * math.pi)
                 theta_cone = self._rng.uniform(0, self.cone_angle_rad)
 
-                # Tangent vectors perpendicular to v_t_dir in XZ plane
+
                 perp = np.array([-v_t_dir[2], 0.0, v_t_dir[0]])
                 perp_norm = np.linalg.norm(perp)
                 if perp_norm < 1e-10:
@@ -172,7 +172,7 @@ class SecondaryDropletEmitter:
                 else:
                     perp /= perp_norm
 
-                # Cone direction: blend tangential + random perturbation
+
                 sat_dir = (
                     v_t_dir * math.cos(theta_cone)
                     + perp * math.sin(theta_cone) * math.cos(phi)
@@ -181,7 +181,7 @@ class SecondaryDropletEmitter:
 
                 speed = v_t * self.tangential_fraction + self.corona_speed * 0.3
                 vel = sat_dir * speed
-                vel[1] = abs(vel[1]) + 0.1   # Ensure slight upward component
+                vel[1] = abs(vel[1]) + 0.1   
 
                 satellites.append({
                     'position': pos.copy(),

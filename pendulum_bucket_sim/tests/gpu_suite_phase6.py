@@ -49,9 +49,9 @@ from simulation.sim_config import SimulationConfig
 from simulation.sim_context import SimulationContext
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 def make_particle_system(n: int, seed: int = 0) -> ParticleSystem:
     ps = ParticleSystem(capacity=n + 100)
@@ -70,9 +70,9 @@ def make_color_canvas(W=128, H=128):
     return ColorCanvas(width_px=W, height_px=H, material=mat)
 
 
-# ===========================================================================
-# Milestone 6C — Tile-Binned Rasterizer
-# ===========================================================================
+
+
+
 
 class TestMilestone6C:
 
@@ -111,7 +111,7 @@ class TestMilestone6C:
 
         assert len(sorted_s) == 30
         assert len(sorted_t) == 30
-        # Sorted tile IDs must be non-decreasing
+
         assert np.all(np.diff(sorted_t) >= 0)
 
     def test_rasterize_batch_deposits_volume(self):
@@ -135,13 +135,13 @@ class TestMilestone6C:
         canvas = make_color_canvas(W=256, H=256)
         rasterizer = TileBinnedRasterizer(canvas, tile_size=32)
         lib = PigmentLibrary()
-        splats = self._make_splats(50, 200, seed=5)  # Keep away from edges
+        splats = self._make_splats(50, 200, seed=5)  
 
         requested_volume = sum(s.volume for s in splats)
         rasterizer.rasterize_batch(splats, lib.cadmium_yellow())
         deposited = float(canvas.Wet_Volume.sum())
 
-        # Allow up to 10% loss from edge clipping
+
         assert deposited > requested_volume * 0.5, (
             f"Volume conservation failed: requested={requested_volume:.3e}, "
             f"deposited={deposited:.3e}"
@@ -157,7 +157,7 @@ class TestMilestone6C:
         pigment = lib.ultramarine_blue()
         splats = self._make_splats(30, 128, seed=99)
 
-        # Per-splat (Phase 3 approach)
+
         canvas3 = make_color_canvas(W=128, H=128)
         mixer   = PigmentMixer(canvas3)
         gen     = EllipseMaskGenerator()
@@ -169,7 +169,7 @@ class TestMilestone6C:
             mixer.deposit(mask, r0, c0, sp.volume, pigment)
         vol3 = float(canvas3.Wet_Volume.sum())
 
-        # Tile-binned (Phase 6C approach)
+
         canvas6c = make_color_canvas(W=128, H=128)
         rasterizer = TileBinnedRasterizer(canvas6c, tile_size=32)
         rasterizer.rasterize_batch(splats, pigment)
@@ -188,7 +188,7 @@ class TestMilestone6C:
         lib = PigmentLibrary()
         splats = self._make_splats(5, 64)
 
-        # Should warn but not crash
+
         import warnings
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -213,6 +213,6 @@ class TestMilestone6C:
 
         rasterizer.rasterize_batch(splats, lib.cadmium_red())
 
-        # All tile buffers should be cleared
+
         assert float(rasterizer._tile_wet.sum()) == 0.0, \
             "Tile wet buffer not cleared after flush"

@@ -34,9 +34,9 @@ from simulation.sim_config import SimulationConfig
 from simulation.sim_context import SimulationContext
 
 
-# ---------------------------------------------------------------------------
-# Benchmark runner
-# ---------------------------------------------------------------------------
+
+
+
 
 class Benchmark6A:
     """
@@ -62,16 +62,16 @@ class Benchmark6A:
             seed=42,
         )
         ctx = SimulationContext(cfg)
-        # Warm up: run until we have approximately n_target_particles
+
         for _ in range(2000):
             ctx.step()
             if len(ctx.particles.active_indices) >= n_target_particles:
                 break
         return ctx
 
-    # ------------------------------------------------------------------
-    # Individual benchmarks
-    # ------------------------------------------------------------------
+
+
+
 
     def bench_integration(
         self, n_particles: int = 5000, n_steps: int = 200
@@ -91,7 +91,7 @@ class Benchmark6A:
                 radius=0.001,
             )
 
-        # Warmup
+
         for _ in range(self.warmup_steps):
             integrate_analytic(ps, 0.005, noise_field=None)
 
@@ -101,7 +101,7 @@ class Benchmark6A:
         elapsed = time.perf_counter() - t0
 
         total_ops = n_particles * n_steps
-        throughput = total_ops / elapsed / 1e6  # M particles/sec
+        throughput = total_ops / elapsed / 1e6  
 
         return {
             'name': 'Integration (analytic drag)',
@@ -194,9 +194,9 @@ class Benchmark6A:
             'fps_equiv': fps_equiv,
         }
 
-    # ------------------------------------------------------------------
-    # Run all benchmarks
-    # ------------------------------------------------------------------
+
+
+
 
     def run_all(self) -> List[Dict]:
         results = []

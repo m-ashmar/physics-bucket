@@ -28,9 +28,9 @@ from canvas.canvas import CanvasMaterial
 from canvas.mask import EllipseMaskGenerator
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 def make_color_canvas(W=64, H=64):
     mat = CanvasMaterial(absorption_rate=0.0, porosity=0.0, K_critical=1e9)
@@ -43,22 +43,22 @@ def mix_two_paints(paint1, paint2, vol1=1e-6, vol2=1e-6):
     mixer  = PigmentMixer(canvas)
     gen    = EllipseMaskGenerator()
 
-    # Deposit paint1 at centre with large opaque volume
+
     mask1, (r0, c0) = gen.generate(2, 2, a_px=1.5, b_px=1.5)
     mixer.deposit(mask1, r0, c0, vol1, paint1)
 
-    # Deposit paint2 at same centre
+
     mask2, (r0, c0) = gen.generate(2, 2, a_px=1.5, b_px=1.5)
     mixer.deposit(mask2, r0, c0, vol2, paint2)
 
     mixer.compute_color()
-    # Return the centre pixel colour
+
     return canvas.Color_RGB[2, 2].copy()
 
 
-# ===========================================================================
-# Criterion 1 — Blue + Yellow → Green-Dominant
-# ===========================================================================
+
+
+
 
 class TestBlueYellowGreen:
 
@@ -104,9 +104,9 @@ class TestBlueYellowGreen:
             f"Blue: B={R_inf[2]:.3f} should > R={R_inf[0]:.3f}"
 
 
-# ===========================================================================
-# Criterion 2 — Red + Blue → Purple-Dominant
-# ===========================================================================
+
+
+
 
 class TestRedBluePurple:
 
@@ -133,9 +133,9 @@ class TestRedBluePurple:
         assert R_inf[0] > R_inf[2], f"Red: R={R_inf[0]:.3f} should > B={R_inf[2]:.3f}"
 
 
-# ===========================================================================
-# Criterion 3 — Complementary → Desaturated / Muddy
-# ===========================================================================
+
+
+
 
 class TestComplementaryMudding:
 
@@ -149,7 +149,7 @@ class TestComplementaryMudding:
         yellow = lib.cadmium_yellow()
         blue   = lib.ultramarine_blue()
 
-        # First mix yellow+blue to get green proxy
+
         canvas = make_color_canvas(W=4, H=4)
         mixer  = PigmentMixer(canvas)
         gen    = EllipseMaskGenerator()
@@ -181,9 +181,9 @@ class TestComplementaryMudding:
             f"White should reflect >85% all channels, got {R_inf}"
 
 
-# ===========================================================================
-# Criterion 4 — KMLayerSelector routes thin pixels to GLAZE
-# ===========================================================================
+
+
+
 
 class TestLayerModeSelector:
 
@@ -194,13 +194,13 @@ class TestLayerModeSelector:
 
     def test_glaze_below_threshold(self):
         sel = KMLayerSelector(v_opaque_threshold=1e-6)
-        mode = sel.classify_single(1e-7)   # Below threshold
+        mode = sel.classify_single(1e-7)   
         assert mode == KMLayerMode.GLAZE, \
             f"Thin pixel should be GLAZE, got {mode}"
 
     def test_opaque_above_threshold(self):
         sel = KMLayerSelector(v_opaque_threshold=1e-6)
-        mode = sel.classify_single(2e-6)   # Above threshold
+        mode = sel.classify_single(2e-6)   
         assert mode == KMLayerMode.OPAQUE
 
     def test_pixel_masks_partition(self):
@@ -225,9 +225,9 @@ class TestLayerModeSelector:
         )
 
 
-# ===========================================================================
-# Criterion 5 — No Edge-Darkening Artifact
-# ===========================================================================
+
+
+
 
 class TestEdgeAntiDarkening:
 
@@ -243,20 +243,20 @@ class TestEdgeAntiDarkening:
         lib = PigmentLibrary()
         blue = lib.ultramarine_blue()
 
-        K = blue.K_rgb[np.newaxis, :]    # (1, 3)
+        K = blue.K_rgb[np.newaxis, :]    
         S = blue.S_rgb[np.newaxis, :]
 
-        substrate = np.array([[0.92, 0.90, 0.88]])   # (1, 3)
+        substrate = np.array([[0.92, 0.90, 0.88]])   
 
-        # Very thin layer — should be close to substrate
+
         X_thin = 1e-10
         R_glaze = KubelkaMunk.reflectance_finite(K, S, X_thin, substrate)
         R_sub   = substrate
 
-        # Glaze at near-zero thickness must be brighter than opaque colour
+
         R_opaque = KubelkaMunk.reflectance(K, S)
 
-        # Key: thin glaze should be LIGHTER than opaque (still showing through)
+
         assert np.all(R_glaze >= R_opaque - 0.01), (
             f"Thin glaze={R_glaze} should not be darker than opaque={R_opaque}"
         )
@@ -304,28 +304,28 @@ class TestEdgeAntiDarkening:
         lib = PigmentLibrary()
         blue = lib.ultramarine_blue()
 
-        # Large splat — centre opaque, edges glaze
+
         mask, (r0, c0) = gen.generate(64, 64, a_px=20.0, b_px=20.0)
-        large_volume = 5e-4   # Ensures centre is OPAQUE
+        large_volume = 5e-4   
         mixer.deposit(mask, r0, c0, large_volume, blue)
         mixer.compute_color()
 
-        # Centre brightness (3 centre pixels average)
+
         center_brightness = float(canvas.Color_RGB[62:66, 62:66].mean())
 
-        # Edge pixels — just inside the splat radius, 18px from centre
+
         edge_brightness = float(canvas.Color_RGB[64, 44:48].mean())
 
-        # Edge must not be significantly darker (within 0.3 tolerance)
+
         assert edge_brightness >= center_brightness - 0.3, (
             f"Edge brightness {edge_brightness:.4f} is much darker than "
             f"centre {center_brightness:.4f} — anti-darkening failed"
         )
 
 
-# ===========================================================================
-# Criterion 6 — All K-M Operations Vectorised (No Python Loops)
-# ===========================================================================
+
+
+
 
 class TestVectorisation:
 
@@ -356,7 +356,7 @@ class TestVectorisation:
         gen    = EllipseMaskGenerator()
 
         lib = PigmentLibrary()
-        # Flood the whole canvas with paint
+
         for r in [8, 16, 24]:
             for c in [8, 16, 24]:
                 mask, (r0, c0) = gen.generate(r, c, a_px=6.0, b_px=6.0)
@@ -366,7 +366,7 @@ class TestVectorisation:
         mixer.compute_color()
         after = canvas.Color_RGB
 
-        # At least some pixels should have changed from initial (all-ones)
+
         assert not np.array_equal(before, after), \
             "compute_color must change Color_RGB"
 
@@ -410,9 +410,9 @@ class TestVectorisation:
         )
 
 
-# ===========================================================================
-# Additional — K-M Physics Properties
-# ===========================================================================
+
+
+
 
 class TestKMPhysics:
 
@@ -438,7 +438,7 @@ class TestKMPhysics:
         rgb = mix_two_paints(lib.titanium_white(), lib.carbon_black(),
                              vol1=1e-5, vol2=1e-5)
         R, G, B = float(rgb[0]), float(rgb[1]), float(rgb[2])
-        # Should be grey-ish: max-min < 0.1 and not too bright or dark
+
         saturation = max(R, G, B) - min(R, G, B)
         brightness = (R + G + B) / 3.0
         assert saturation < 0.10, f"White+Black should be grey: sat={saturation:.4f}"
@@ -460,8 +460,8 @@ class TestKMPhysics:
 
         for X in thicknesses:
             R = KubelkaMunk.reflectance_finite(K, S, X, substrate)
-            # As X increases toward opaque, channels should move toward R_opaque
-            # (at least not get further from R_opaque than previous)
+
+
             dist_now  = np.abs(R - R_opaque)
             dist_prev = np.abs(R_prev - R_opaque)
             assert np.all(dist_now <= dist_prev + 1e-6), (

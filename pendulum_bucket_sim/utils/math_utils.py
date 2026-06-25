@@ -23,9 +23,9 @@ import numpy as np
 from typing import Tuple
 
 
-# ---------------------------------------------------------------------------
-# Vector2
-# ---------------------------------------------------------------------------
+
+
+
 
 class Vector2:
     """
@@ -44,9 +44,9 @@ class Vector2:
     def __init__(self, x: float = 0.0, y: float = 0.0) -> None:
         self._data = np.array([x, y], dtype=np.float64)
 
-    # ------------------------------------------------------------------
-    # Properties
-    # ------------------------------------------------------------------
+
+
+
 
     @property
     def x(self) -> float:
@@ -61,9 +61,9 @@ class Vector2:
         """Return the underlying NumPy array (no copy — read-only intent)."""
         return self._data
 
-    # ------------------------------------------------------------------
-    # Magnitude & Direction
-    # ------------------------------------------------------------------
+
+
+
 
     def magnitude(self) -> float:
         """Euclidean length:  |v| = √(x² + y²)"""
@@ -80,9 +80,9 @@ class Vector2:
             raise ZeroDivisionError("Cannot normalize a zero-length vector.")
         return Vector2(*(self._data / mag))
 
-    # ------------------------------------------------------------------
-    # Dot & Cross (scalar cross for 2D)
-    # ------------------------------------------------------------------
+
+
+
 
     def dot(self, other: "Vector2") -> float:
         """Dot product:  a · b = ax*bx + ay*by"""
@@ -97,9 +97,9 @@ class Vector2:
         """
         return float(self._data[0] * other._data[1] - self._data[1] * other._data[0])
 
-    # ------------------------------------------------------------------
-    # Arithmetic operators
-    # ------------------------------------------------------------------
+
+
+
 
     def __add__(self, other: "Vector2") -> "Vector2":
         return Vector2(*(self._data + other._data))
@@ -129,9 +129,9 @@ class Vector2:
     def __repr__(self) -> str:
         return f"Vector2(x={self.x:.6f}, y={self.y:.6f})"
 
-    # ------------------------------------------------------------------
-    # Utility
-    # ------------------------------------------------------------------
+
+
+
 
     @staticmethod
     def zero() -> "Vector2":
@@ -155,9 +155,9 @@ class Vector2:
         return Vector2(*(self._data + t * (other._data - self._data)))
 
 
-# ---------------------------------------------------------------------------
-# Vector3
-# ---------------------------------------------------------------------------
+
+
+
 
 class Vector3:
     """
@@ -176,9 +176,9 @@ class Vector3:
     def __init__(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> None:
         self._data = np.array([x, y, z], dtype=np.float64)
 
-    # ------------------------------------------------------------------
-    # Properties
-    # ------------------------------------------------------------------
+
+
+
 
     @property
     def x(self) -> float:
@@ -197,9 +197,9 @@ class Vector3:
         """Return the underlying NumPy array (no copy — read-only intent)."""
         return self._data
 
-    # ------------------------------------------------------------------
-    # Magnitude & Direction
-    # ------------------------------------------------------------------
+
+
+
 
     def magnitude(self) -> float:
         """Euclidean length:  |v| = √(x² + y² + z²)"""
@@ -216,9 +216,9 @@ class Vector3:
             raise ZeroDivisionError("Cannot normalize a zero-length vector.")
         return Vector3(*(self._data / mag))
 
-    # ------------------------------------------------------------------
-    # Dot & Cross products
-    # ------------------------------------------------------------------
+
+
+
 
     def dot(self, other: "Vector3") -> float:
         """
@@ -253,9 +253,9 @@ class Vector3:
         cos_theta = np.clip(self.dot(other) / denom, -1.0, 1.0)
         return float(math.acos(cos_theta))
 
-    # ------------------------------------------------------------------
-    # Arithmetic operators
-    # ------------------------------------------------------------------
+
+
+
 
     def __add__(self, other: "Vector3") -> "Vector3":
         return Vector3(*(self._data + other._data))
@@ -285,9 +285,9 @@ class Vector3:
     def __repr__(self) -> str:
         return f"Vector3(x={self.x:.6f}, y={self.y:.6f}, z={self.z:.6f})"
 
-    # ------------------------------------------------------------------
-    # Utility
-    # ------------------------------------------------------------------
+
+
+
 
     @staticmethod
     def zero() -> "Vector3":
@@ -359,9 +359,9 @@ class Vector3:
         return Vector3(x, y, z)
 
 
-# ---------------------------------------------------------------------------
-# Matrix3x3
-# ---------------------------------------------------------------------------
+
+
+
 
 class Matrix3x3:
     """
@@ -384,9 +384,9 @@ class Matrix3x3:
     def array(self) -> np.ndarray:
         return self._data
 
-    # ------------------------------------------------------------------
-    # Factory constructors
-    # ------------------------------------------------------------------
+
+
+
 
     @staticmethod
     def identity() -> "Matrix3x3":
@@ -431,9 +431,9 @@ class Matrix3x3:
         """Diagonal scaling matrix."""
         return Matrix3x3(np.diag([sx, sy, sz]).astype(np.float64))
 
-    # ------------------------------------------------------------------
-    # Operations
-    # ------------------------------------------------------------------
+
+
+
 
     def transpose(self) -> "Matrix3x3":
         """Transpose:  (Mᵀ)ij = Mji"""

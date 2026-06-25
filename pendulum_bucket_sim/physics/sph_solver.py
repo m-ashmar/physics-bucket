@@ -83,9 +83,9 @@ from physics.sph_kernels import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
+
+
+
 
 @dataclass
 class SPHConfig:
@@ -98,18 +98,18 @@ class SPHConfig:
     Paint is considerably more viscous:
         ρ₀ ≈ 1300 kg/m³,  μ ≈ 0.1–1.0 Pa·s  (depends on paint type).
     """
-    smoothing_length: float = 0.05     # h — support radius (metres)
-    rest_density: float = 1300.0       # ρ₀ — rest density of paint (kg/m³)
-    stiffness: float = 500.0           # k_s — EOS stiffness constant (Pa·m³/kg)
-    viscosity: float = 0.5             # μ  — dynamic viscosity (Pa·s)
-    gravity: float = GRAVITY           # g  — gravitational acceleration (m/s²)
-    surface_tension: float = 0.0       # σ  — surface tension coefficient (disabled)
-    min_density: float = 1.0           # ρ_min — floor to prevent division by zero
+    smoothing_length: float = 0.05     
+    rest_density: float = 1300.0       
+    stiffness: float = 500.0           
+    viscosity: float = 0.5             
+    gravity: float = GRAVITY           
+    surface_tension: float = 0.0       
+    min_density: float = 1.0           
 
 
-# ---------------------------------------------------------------------------
-# SPHSolver
-# ---------------------------------------------------------------------------
+
+
+
 
 class SPHSolver:
     """
@@ -135,23 +135,23 @@ class SPHSolver:
         self._hash = spatial_hash
         self.config = config or SPHConfig()
 
-        # Pre-compute kernel coefficients (expensive; done once per h change).
+
         self._kcoeff: KernelCoefficients = kernel_coefficients(self.config.smoothing_length)
 
-        # Transient acceleration buffer — allocated once, reused every step.
-        # Shape: (capacity, 3).  Written during force pass, read during integration.
+
+
         self._accelerations = np.zeros(
             (particle_system.capacity, 3), dtype=np.float64
         )
 
-        # Statistics
+
         self.step_count: int = 0
         self.last_density_min: float = 0.0
         self.last_density_max: float = 0.0
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
+
+
+
 
     def step(self, dt: float) -> None:
         """
@@ -167,23 +167,23 @@ class SPHSolver:
         if len(idx) == 0:
             return
 
-        # 1. Rebuild spatial hash with current positions
+
         self._hash.build(self._sys.positions, self._sys.active)
 
-        # 2. Compute density for each particle
+
         self._pass_density(idx)
 
-        # 3. Apply Equation of State to compute pressures
+
         self._pass_pressure(idx)
 
-        # 4. Compute all forces → write to acceleration buffer
-        self._accelerations[idx] = 0.0          # clear stale data
+
+        self._accelerations[idx] = 0.0          
         self._pass_forces(idx)
 
-        # 5. Integrate: Semi-Implicit Euler
+
         self._integrate(idx, dt)
 
-        # 6. Update statistics
+
         self.last_density_min = float(self._sys.densities[idx].min())
         self.last_density_max = float(self._sys.densities[idx].max())
         self.step_count += 1
@@ -194,9 +194,9 @@ class SPHSolver:
         self._kcoeff = kernel_coefficients(h)
         self._hash.cell_size = h
 
-    # ------------------------------------------------------------------
-    # 1. Density Pass
-    # ------------------------------------------------------------------
+
+
+
 
     def _pass_density(self, idx: np.ndarray) -> None:
         """
@@ -219,7 +219,7 @@ class SPHSolver:
         for i in idx:
             pos_i = positions[i].astype(np.float64)
 
-            # Neighbor query via spatial hash — O(k) retrieval
+
             neighbors = self._hash.query_radius(
                 query_pos=pos_i,
                 radius=h,
@@ -230,20 +230,20 @@ class SPHSolver:
                 self._sys.densities[i] = self.config.min_density
                 continue
 
-            pos_j  = positions[neighbors].astype(np.float64)   # (k, 3)
-            diff   = pos_i - pos_j                              # (k, 3)
-            r_sq   = np.einsum("ij,ij->i", diff, diff)          # (k,)  r²
+            pos_j  = positions[neighbors].astype(np.float64)   
+            diff   = pos_i - pos_j                              
+            r_sq   = np.einsum("ij,ij->i", diff, diff)          
 
-            # Vectorised Poly6 kernel evaluation
-            w_vals = W_poly6_vec(r_sq, kc)                      # (k,)
 
-            # ρᵢ = Σⱼ mⱼ · W(|rᵢ − rⱼ|², h²)
+            w_vals = W_poly6_vec(r_sq, kc)                      
+
+
             density = float(np.dot(masses[neighbors].astype(np.float64), w_vals))
             self._sys.densities[i] = max(density, self.config.min_density)
 
-    # ------------------------------------------------------------------
-    # 2. Pressure Pass  —  Equation of State
-    # ------------------------------------------------------------------
+
+
+
 
     def _pass_pressure(self, idx: np.ndarray) -> None:
         """
@@ -259,9 +259,9 @@ class SPHSolver:
         densities = self._sys.densities[idx]
         self._sys.pressures[idx] = (ks * (densities - rho0)).astype(np.float32)
 
-    # ------------------------------------------------------------------
-    # 3. Force Pass
-    # ------------------------------------------------------------------
+
+
+
 
     def _pass_forces(self, idx: np.ndarray) -> None:
         """
@@ -299,64 +299,64 @@ class SPHSolver:
 
             neighbors = self._hash.query_radius(pos_i, h, positions)
 
-            # Exclude self from force computation (self-force is zero by symmetry)
+
             neighbors = neighbors[neighbors != i]
 
             if len(neighbors) == 0:
-                self._accelerations[i, 1] -= g  # gravity only
+                self._accelerations[i, 1] -= g  
                 continue
 
-            pos_j  = positions[neighbors].astype(np.float64)    # (k, 3)
-            vel_j  = velocities[neighbors].astype(np.float64)   # (k, 3)
-            m_j    = masses[neighbors].astype(np.float64)        # (k,)
-            rho_j  = densities[neighbors].astype(np.float64)    # (k,)
-            p_j    = pressures[neighbors].astype(np.float64)    # (k,)
+            pos_j  = positions[neighbors].astype(np.float64)    
+            vel_j  = velocities[neighbors].astype(np.float64)   
+            m_j    = masses[neighbors].astype(np.float64)        
+            rho_j  = densities[neighbors].astype(np.float64)    
+            p_j    = pressures[neighbors].astype(np.float64)    
 
-            r_vecs = pos_i - pos_j                               # (k, 3)  rᵢ − rⱼ
-            rs     = np.linalg.norm(r_vecs, axis=1)              # (k,)
+            r_vecs = pos_i - pos_j                               
+            rs     = np.linalg.norm(r_vecs, axis=1)              
 
-            # ── Pressure force ────────────────────────────────────────────
-            # Symmetric pressure term: (Pᵢ/ρᵢ² + Pⱼ/ρⱼ²)
+
+
             safe_rho_j = np.maximum(rho_j, self.config.min_density)
             pressure_term = (
                 p_i  / (rho_i ** 2) +
                 p_j  / (safe_rho_j ** 2)
-            )                                                     # (k,)
+            )                                                     
 
-            # Spiky gradient: (k, 3)
-            grad_w = grad_W_spiky_batch(r_vecs, rs, kc)          # (k, 3)
 
-            # F_p / m_i = −Σⱼ mⱼ · pressure_term · ∇W
-            # (k,) * (k,3) → (k,3) → sum → (3,)
+            grad_w = grad_W_spiky_batch(r_vecs, rs, kc)          
+
+
+
             a_pressure = -np.sum(
                 (m_j * pressure_term)[:, np.newaxis] * grad_w,
                 axis=0,
-            )                                                     # (3,)
+            )                                                     
 
-            # ── Viscosity force ───────────────────────────────────────────
-            # ∇²W_visc — Laplacian: (k,)
-            lap_w = lap_W_viscosity_vec(rs, kc)                  # (k,)
 
-            # Relative velocity: vⱼ − vᵢ,  shape (k, 3)
+
+            lap_w = lap_W_viscosity_vec(rs, kc)                  
+
+
             vel_diff = vel_j - vel_i
 
-            # F_v / m_i = μ Σⱼ mⱼ (vⱼ−vᵢ)/ρⱼ · ∇²W
-            # (k,) / (k,) → (k,),  then *(k,3) → (k,3)
-            visc_scale = (m_j / safe_rho_j) * lap_w              # (k,)
+
+
+            visc_scale = (m_j / safe_rho_j) * lap_w              
             a_viscosity = mu * np.sum(
                 visc_scale[:, np.newaxis] * vel_diff,
                 axis=0,
-            )                                                     # (3,)
+            )                                                     
 
-            # ── Gravity ───────────────────────────────────────────────────
+
             a_gravity = np.array([0.0, -g, 0.0])
 
-            # ── Accumulate total acceleration ─────────────────────────────
+
             self._accelerations[i] += a_pressure + a_viscosity + a_gravity
 
-    # ------------------------------------------------------------------
-    # 4. Integration  —  Semi-Implicit Euler
-    # ------------------------------------------------------------------
+
+
+
 
     def _integrate(self, idx: np.ndarray, dt: float) -> None:
         """
@@ -367,9 +367,9 @@ class SPHSolver:
 
         Vectorised over all active particles simultaneously.
         """
-        accel = self._accelerations[idx].astype(np.float32)   # (N, 3)
-        vel   = self._sys.velocities[idx]                      # (N, 3) view
-        pos   = self._sys.positions[idx]                       # (N, 3) view
+        accel = self._accelerations[idx].astype(np.float32)   
+        vel   = self._sys.velocities[idx]                      
+        pos   = self._sys.positions[idx]                       
 
         vel_new = vel + accel * dt
         pos_new = pos + vel_new * dt
@@ -377,9 +377,9 @@ class SPHSolver:
         self._sys.velocities[idx] = vel_new
         self._sys.positions[idx]  = pos_new
 
-    # ------------------------------------------------------------------
-    # Diagnostics
-    # ------------------------------------------------------------------
+
+
+
 
     def get_total_kinetic_energy(self) -> float:
         """

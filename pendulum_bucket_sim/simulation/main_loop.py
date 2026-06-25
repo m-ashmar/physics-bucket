@@ -38,9 +38,9 @@ from utils.logger import setup_logger
 logger = setup_logger("main_loop")
 
 
-# ---------------------------------------------------------------------------
-# RenderBridge
-# ---------------------------------------------------------------------------
+
+
+
 
 class RenderBridge:
     """
@@ -60,7 +60,7 @@ class RenderBridge:
 
         Converts float32 [0,1] → uint8 [0,255].
         """
-        rgb = render_state['canvas_rgb']  # (H, W, 3) float32
+        rgb = render_state['canvas_rgb']  
         return (np.clip(rgb, 0.0, 1.0) * 255).astype(np.uint8)
 
     def extract_particle_cloud(self, render_state: dict) -> dict:
@@ -94,9 +94,9 @@ class RenderBridge:
         )
 
 
-# ---------------------------------------------------------------------------
-# MainLoop
-# ---------------------------------------------------------------------------
+
+
+
 
 class MainLoop:
     """
@@ -132,9 +132,9 @@ class MainLoop:
         self._last_real_time: float = time.monotonic()
         self.fps_history: list[float] = []
 
-    # ------------------------------------------------------------------
-    # Headless run
-    # ------------------------------------------------------------------
+
+
+
 
     def run_for(self, duration_s: float) -> dict:
         """
@@ -157,9 +157,9 @@ class MainLoop:
 
         return self.context.get_render_state()
 
-    # ------------------------------------------------------------------
-    # Real-time frame tick (called by renderer each frame)
-    # ------------------------------------------------------------------
+
+
+
 
     def tick(self) -> dict:
         """
@@ -177,13 +177,13 @@ class MainLoop:
         elapsed = now - self._last_real_time
         self._last_real_time = now
 
-        # Track FPS
+
         if elapsed > 0:
             self.fps_history.append(1.0 / elapsed)
             if len(self.fps_history) > 60:
                 self.fps_history.pop(0)
 
-        # Clamp max elapsed time to prevent spiral of death
+
         elapsed = min(elapsed, 0.1)
 
         self._accumulator += elapsed
@@ -198,8 +198,8 @@ class MainLoop:
         t1 = time.perf_counter()
 
         step_ms = (t1 - t0) * 1000.0
-        
-        # Log performance
+
+
         if steps > 0 and self.context.frame % 60 == 0:
             active_count = len(self.context.particles.active_indices)
             logger.info(f"Frame {self.context.frame} | FPS: {self.fps:.1f} | "
@@ -213,9 +213,9 @@ class MainLoop:
             self.on_frame(render_state)
         return render_state
 
-    # ------------------------------------------------------------------
-    # Properties
-    # ------------------------------------------------------------------
+
+
+
 
     @property
     def fps(self) -> float:

@@ -83,7 +83,7 @@ class SimulationConfig:
     initial_phi: float = PendulumConfig.INITIAL_PHI
     initial_theta_dot: float = PendulumConfig.INITIAL_THETA_DOT
     initial_phi_dot: float = PendulumConfig.INITIAL_PHI_DOT
-    paint_volume: float = 0.010           # 10 litres
+    paint_volume: float = 0.010           
     particle_mass: float = ParticleConfig.PARTICLE_MASS
     particle_radius: float = ParticleConfig.PARTICLE_RADIUS
     hole_radius: float = ParticleConfig.HOLE_RADIUS

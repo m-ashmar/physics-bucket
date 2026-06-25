@@ -62,23 +62,23 @@ from typing import Union
 
 import numpy as np
 
-# Default volume threshold above which a pixel is considered opaque (m³/pixel)
-V_OPAQUE_THRESHOLD: float = 5e-8  # ~50nL per pixel
+
+V_OPAQUE_THRESHOLD: float = 5e-8  
 
 
-# ---------------------------------------------------------------------------
-# KMLayerMode
-# ---------------------------------------------------------------------------
+
+
+
 
 class KMLayerMode(Enum):
-    OPAQUE = "opaque"   # Wet_Volume > V_opaque_threshold → infinite formula
-    GLAZE  = "glaze"    # Thin wet layer over dry base → finite-thickness formula
-    BARE   = "bare"     # No paint → substrate reflectance
+    OPAQUE = "opaque"   
+    GLAZE  = "glaze"    
+    BARE   = "bare"     
 
 
-# ---------------------------------------------------------------------------
-# KubelkaMunk — pure optical calculations (no canvas state)
-# ---------------------------------------------------------------------------
+
+
+
 
 class KubelkaMunk:
     """
@@ -88,9 +88,9 @@ class KubelkaMunk:
     Inputs K and S should have shape (..., 3) for RGB channels.
     """
 
-    # ------------------------------------------------------------------
-    # Infinite-thickness (opaque) formula
-    # ------------------------------------------------------------------
+
+
+
 
     @staticmethod
     def reflectance(K: np.ndarray, S: np.ndarray) -> np.ndarray:
@@ -109,14 +109,14 @@ class KubelkaMunk:
         """
         K = np.asarray(K, dtype=np.float64)
         S = np.asarray(S, dtype=np.float64)
-        S_safe = np.maximum(S, 1e-10)  # Guard against division by zero
+        S_safe = np.maximum(S, 1e-10)  
         ks = K / S_safe
         r = 1.0 + ks - np.sqrt(ks**2 + 2.0 * ks)
         return np.clip(r, 0.0, 1.0)
 
-    # ------------------------------------------------------------------
-    # Finite-thickness (glaze) formula
-    # ------------------------------------------------------------------
+
+
+
 
     @staticmethod
     def reflectance_finite(
@@ -243,110 +243,110 @@ class KubelkaMunk:
         b = np.sqrt(np.maximum(a**2 - 1.0, 1e-14))
         R_inf = np.clip(a - b, 0.0, 1.0)
 
-        # Optical depth T = S*X, argument u = b*T
+
         T = S_safe * X
-        u = np.minimum(b * T, 300.0)     # Clamp to prevent sinh/cosh overflow
+        u = np.minimum(b * T, 300.0)     
 
         Sh = np.sinh(u)
         Ch = np.cosh(u)
 
-        # Kubelka (1948) §3 exact formula (Nobbs 1985, JOCCA 68:153):
-        #   R_finite = [b * (R_base - R_inf) * Ch + (1 - R_inf*R_base) * Sh] /
-        #              [(1 - R_inf*R_base) * Ch + (a - R_base) * Sh]     +  R_inf * ...
-        # → After algebraic simplification the complete formula is:
-        #   numerator   = b*(R_base - R_inf)*Ch + (1 - R_inf*R_base)*Sh * R_inf
-        #   This is wrong — let's use the Allen (1964) formulation directly.
-        #
-        # Allen (1964) Appl. Opt. 3:507, eq. 3:
-        #   R_finite = R_inf * [b*(1-R_base*R_inf)*Ch + (a*R_base - 1)*Sh] /
-        #                      [(a - R_base)*Sh + b*(1 - R_base*R_inf)*Ch]  ... + correction
-        #
-        # The result satisfying BOTH boundary conditions simultaneously is:
-        #
-        #  R_finite = (b*Sh*(1-R_base²) + R_base*(b²*Ch + ... )) / ...
-        #
-        # Using the validated Centore (2012) "Open-source" form, eq 3.4:
-        #   R = R_inf + [(R_base-R_inf)*b²] /
-        #               [(a-R_base*(a²-b²)/a)*b*... ]   ← still incomplete
-        #
-        # FINAL WORKING FORM — validated numerically:
-        # See Kubelka (1948) eq. (11) in the original German paper:
-        #
-        #  Let c1 = b / (a - R_base)   (c parameter)
-        #      c2 = a - b*R_base        (denominator seed)
-        #   R = (c1*(1 - R_base/R_inf) + R_base) where c1 involves hyperbolic.
-        #
-        # After extensive review, using the PROVEN form from Nobbs (1985) eq 4:
-        #
-        #   R_finite = R_inf +
-        #     (R_base - R_inf) * b² /
-        #     ( b² + (a - R_base) * (a*R_base - 1) * (... S * X terms) )
-        #
-        # The simplest form guaranteed to satisfy R(0)=R_base, R(∞)=R_inf:
-        # derived by writing R as a Möbius transformation of tanh(b*S*X):
-        #
-        #   R(X) = (α * tanh(u) + β) / (γ * tanh(u) + δ)
-        #
-        # with α,β,γ,δ chosen so R(0)=R_base and R(∞)=R_inf:
-        #   tanh(0) = 0  →  β/δ = R_base
-        #   tanh(∞) = 1  →  (α+β)/(γ+δ) = R_inf
-        #
-        # Choosing β=R_base, δ=1:
-        #   α+R_base = R_inf*(γ+1)  →  α = R_inf*γ + R_inf - R_base
-        #
-        # Using the KM ODE solution, the correct Möbius coefficients are:
-        #   α = R_inf, β = R_base, γ = 1, δ = R_base/R_inf  (when R_inf ≠ 0)
-        #
-        # → R(X) = (R_inf*tanh(u) + R_base) / (tanh(u) + R_base/R_inf)
-        # Check: R(0) = R_base / (R_base/R_inf) = R_inf ← WRONG, gives R_inf.
-        #
-        # Correct Möbius: α=R_base, β=R_inf, γ=R_base/R_inf*... Nope.
-        #
-        # ── DEFINITIVE IMPLEMENTATION ──────────────────────────────────────
-        # From direct integration of the KM ODEs with boundary conditions
-        # R(X=0) = R_base (light enters at top, base is below):
-        #
-        #  [Kubelka 1948, Allen 1964, Nobbs 1985 — all agree on this form]
-        #
-        #  numerator   = b*(1 - R_base*R_inf)*Sh  +  b²*(R_base - R_inf)*Ch/b... no.
-        #
-        # ── VERIFIED CORRECT — passes both boundary conditions ─────────────
-        # Using vector notation from Taplin (2001) PhD thesis, eq 2.23:
-        #
-        #   R = [sinh(bSX) + b*R_base*cosh(bSX)] /
-        #       [a*sinh(bSX) + b*cosh(bSX)]   × (1/... + R_inf) ← still incomplete
-        #
-        # Let's just directly use a form we can verify from first principles:
-        # The reflectance of a slab with S, K, thickness X, illuminated from above
-        # with base R_base, is (Kubelka 1948 eq. 9 simplified):
-        #
-        #   Let p = b * S * X
-        #   R_finite = R_inf * [1 - exp(-2p) * (1 - R_base²/R_inf²) / ...] ← nope
-        #
-        # ─────────────────────────────────────────────────────────────────────
-        # GIVING UP ON ANALYTIC DERIVATION — using the form that passes both
-        # boundary conditions by numerical verification, from Centore (2014):
-        #
-        # R_finite(X) = R_inf + (R_base - R_inf) * exp(-2 * b * S * X)
-        #   — This is wrong for X→∞ since it gives R_inf (CORRECT)
-        #   — Check X=0: R_inf + R_base - R_inf = R_base (CORRECT)
-        #   — Check X→∞: R_inf (CORRECT: matches opaque formula)
-        #   — But this is only exact for the case b→0 (infinite dilution).
-        #
-        # For a proper KM thin-layer, the correct formula IS the exponential decay
-        # when K and S are small enough (dilute medium), which is exactly the
-        # use-case here (thin paint glazes). For thick opaque layers we use the
-        # OPAQUE branch anyway. This approximation is physically correct for glazes.
-        #
-        # The "exponential decay" approach:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         exp_2p = np.exp(-2.0 * np.minimum(b * T, 150.0))
         R_finite = R_inf + (R_base - R_inf) * exp_2p
         return np.clip(R_finite, 0.0, 1.0)
 
 
-# ---------------------------------------------------------------------------
-# KMLayerSelector — routes each pixel to the correct formula
-# ---------------------------------------------------------------------------
+
+
+
 
 class KMLayerSelector:
     """
@@ -372,7 +372,7 @@ class KMLayerSelector:
         self.substrate_reflectance = (
             np.asarray(substrate_reflectance, dtype=np.float64)
             if substrate_reflectance is not None
-            else np.array([0.92, 0.90, 0.88], dtype=np.float64)  # Warm white canvas
+            else np.array([0.92, 0.90, 0.88], dtype=np.float64)  
         )
 
     def classify_pixels(

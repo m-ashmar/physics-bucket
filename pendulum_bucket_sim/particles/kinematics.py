@@ -49,9 +49,9 @@ from config import GRAVITY, AIR_DENSITY, CanvasConfig
 from particles.particle_system import ParticleSystem
 
 
-# ---------------------------------------------------------------------------
-# Force Integration
-# ---------------------------------------------------------------------------
+
+
+
 
 def integrate(
     system: ParticleSystem,
@@ -82,53 +82,53 @@ def integrate(
         air_density:        Air density ρ (kg/m³).
         drag_coefficient_cd: Cd — drag coefficient for a sphere (default 0.47).
     """
-    idx = system.active_indices  # shape (N_active,)
+    idx = system.active_indices  
     if len(idx) == 0:
         return
 
-    # ── Gather active slices (views, not copies) ──────────────────────────
-    pos = system.positions[idx]   # (N, 3) float32
-    vel = system.velocities[idx]  # (N, 3) float32
-    mass = system.masses[idx]     # (N,)   float32
-    radii = system.radii[idx]     # (N,)   float32
 
-    # ── Gravity acceleration ──────────────────────────────────────────────
-    # a_gravity = [0, −g, 0], same for all particles
-    a_gravity = np.zeros_like(vel)         # (N, 3)
+    pos = system.positions[idx]   
+    vel = system.velocities[idx]  
+    mass = system.masses[idx]     
+    radii = system.radii[idx]     
+
+
+
+    a_gravity = np.zeros_like(vel)         
     a_gravity[:, 1] = -gravity
 
-    # ── Aerodynamic drag acceleration ─────────────────────────────────────
-    # Per-particle frontal area: A = π r²
-    frontal_area = np.pi * radii ** 2      # (N,) float32
 
-    # Per-particle normalised drag coefficient: C_n = ½ρCdA / m
-    # Shape: (N,)
+
+    frontal_area = np.pi * radii ** 2      
+
+
+
     drag_norm = (0.5 * air_density * drag_coefficient_cd * frontal_area / mass)
 
-    # Speed |v| per particle — L2 norm along axis=1, shape (N,)
-    speed = np.linalg.norm(vel, axis=1)    # (N,)
 
-    # a_drag = −C_n · |v| · v
-    # Broadcasting: drag_norm (N,) * speed (N,) → (N,), then * vel (N,3) → (N,3)
-    drag_scale = drag_norm * speed         # (N,)
-    a_drag = -(drag_scale[:, np.newaxis] * vel)   # (N, 3)
+    speed = np.linalg.norm(vel, axis=1)    
 
-    # ── Total acceleration ────────────────────────────────────────────────
-    a_total = a_gravity + a_drag           # (N, 3)
 
-    # ── Semi-Implicit Euler integration ───────────────────────────────────
-    vel_new = vel + a_total * dt           # Update velocity first
-    pos_new = pos + vel_new * dt           # Then use new velocity for position
 
-    # ── Write back into SoA arrays ────────────────────────────────────────
+    drag_scale = drag_norm * speed         
+    a_drag = -(drag_scale[:, np.newaxis] * vel)   
+
+
+    a_total = a_gravity + a_drag           
+
+
+    vel_new = vel + a_total * dt           
+    pos_new = pos + vel_new * dt           
+
+
     system.velocities[idx] = vel_new
     system.positions[idx]  = pos_new
     system.ages[idx]       += dt
 
 
-# ---------------------------------------------------------------------------
-# Collision Detection
-# ---------------------------------------------------------------------------
+
+
+
 
 def detect_canvas_collisions(
     system: ParticleSystem,
@@ -153,8 +153,8 @@ def detect_canvas_collisions(
     if len(idx) == 0:
         return np.empty(0, dtype=np.int64)
 
-    y_positions = system.positions[idx, 1]     # (N_active,) — Y coordinates
-    hit_mask = y_positions <= canvas_y          # (N_active,) bool
+    y_positions = system.positions[idx, 1]     
+    hit_mask = y_positions <= canvas_y          
 
     return idx[hit_mask]
 

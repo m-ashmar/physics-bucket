@@ -57,9 +57,9 @@ from utils.logger import setup_logger
 logger = setup_logger("particle_integrator")
 
 
-# ---------------------------------------------------------------------------
-# Analytic Drag Integrator
-# ---------------------------------------------------------------------------
+
+
+
 
 def integrate_analytic(
     system: ParticleSystem,
@@ -91,59 +91,59 @@ def integrate_analytic(
         drag_coefficient_cd: Cd — aerodynamic drag coefficient (sphere: 0.47).
         noise_scale:         Multiplicative scale for turbulence amplitude.
     """
-    idx = system.active_indices  # (N_active,)
+    idx = system.active_indices  
     if len(idx) == 0:
         return
 
-    # Gather active slices
-    pos = system.positions[idx]    # (N, 3) float32
-    vel = system.velocities[idx]   # (N, 3) float32
-    mass = system.masses[idx]      # (N,) float32
-    radii = system.radii[idx]      # (N,) float32
 
-    # ── 1. Gravity ────────────────────────────────────────────────────────
+    pos = system.positions[idx]    
+    vel = system.velocities[idx]   
+    mass = system.masses[idx]      
+    radii = system.radii[idx]      
+
+
     vel[:, 1] -= gravity * dt
 
-    # ── 2. Analytic drag (per-particle, per-axis) ─────────────────────────
-    # k = (ρ_air * Cd * π * r²) / (2 * m)  — per particle
-    frontal_area = np.pi * radii ** 2                   # (N,)
-    k = (air_density * drag_coefficient_cd * frontal_area) / (2.0 * mass)  # (N,)
 
-    # |v| before drag update — used to scale the per-axis decay
-    speed = np.linalg.norm(vel, axis=1)                  # (N,)
 
-    # Denominator for analytic drag: 1 + k * |v| * dt — shape (N, 1) for broadcast
-    denom = (1.0 + k * speed * dt)[:, np.newaxis]       # (N, 1)
-    # Guard against near-zero denominator (stationary particles: denom = 1.0)
+    frontal_area = np.pi * radii ** 2                   
+    k = (air_density * drag_coefficient_cd * frontal_area) / (2.0 * mass)  
+
+
+    speed = np.linalg.norm(vel, axis=1)                  
+
+
+    denom = (1.0 + k * speed * dt)[:, np.newaxis]       
+
     denom = np.maximum(denom, 1.0)
-    vel = vel / denom                                    # (N, 3) — analytic drag
+    vel = vel / denom                                    
 
-    # ── 3. Turbulence from noise field ────────────────────────────────────
+
     if noise_field is not None and noise_scale > 0.0:
-        turb = noise_field.sample_batch(pos, sim_time)   # (N, 3)
+        turb = noise_field.sample_batch(pos, sim_time)   
         vel += turb * (noise_scale * dt)
 
-    # ── 4. Position update (semi-implicit: use updated velocity) ──────────
-    pos_new = pos + vel * dt                             # (N, 3)
 
-    # ── 5. Write back ─────────────────────────────────────────────────────
+    pos_new = pos + vel * dt                             
+
+
     system.velocities[idx] = vel
     system.positions[idx]  = pos_new
     system.ages[idx]       += dt
-    
-    # ── 6. Log kinematics periodically ────────────────────────────────────
+
+
     if not hasattr(system, '_kinematics_tick'):
         system._kinematics_tick = 0
     system._kinematics_tick += 1
-    
+
     if system._kinematics_tick % 200 == 0:
         avg_speed = np.mean(speed)
         logger.debug(f"[KINEMATICS] Integrated {len(idx)} particles | Avg Speed: {avg_speed:.2f} m/s | Analytic Drag applied")
 
 
-# ---------------------------------------------------------------------------
-# CCD Collision Detector
-# ---------------------------------------------------------------------------
+
+
+
 
 class CollisionDetector:
     """
@@ -193,48 +193,48 @@ class CollisionDetector:
         if len(idx) == 0:
             return np.empty(0, dtype=np.int64), np.empty((0, 3), dtype=np.float32)
 
-        pos_old = positions_before[idx]       # (N, 3)
-        pos_new = system.positions[idx]       # (N, 3)
+        pos_old = positions_before[idx]       
+        pos_new = system.positions[idx]       
 
         y_old = pos_old[:, 1]
         y_new = pos_new[:, 1]
         canvas_y = self.canvas_y
 
-        # CCD condition: particle was above canvas and is now at or below it.
-        # This catches both normal crossings AND tunneling (large dt).
+
+
         crossed = (y_old > canvas_y) & (y_new <= canvas_y)
 
-        # Also catch particles that started below (already-impacted, shouldn't
-        # happen if kill_batch is called each frame, but guard defensively)
+
+
         already_below = y_old <= canvas_y
         hit_mask = crossed | already_below
 
         if not np.any(hit_mask):
             return np.empty(0, dtype=np.int64), np.empty((0, 3), dtype=np.float32)
 
-        hit_local = np.where(hit_mask)[0]          # local indices into idx
-        hit_global = idx[hit_local]                # global particle indices
+        hit_local = np.where(hit_mask)[0]          
+        hit_global = idx[hit_local]                
 
-        pos_o = pos_old[hit_local]                 # (K, 3)
-        pos_n = pos_new[hit_local]                 # (K, 3)
+        pos_o = pos_old[hit_local]                 
+        pos_n = pos_new[hit_local]                 
         y_o   = pos_o[:, 1]
         y_n   = pos_n[:, 1]
 
-        # CCD fraction: t_frac = (y_old - canvas_y) / (y_old - y_new)
-        # For "already below" particles, t_frac = 0 (use old position)
+
+
         dy = y_o - y_n
-        safe_dy = np.where(np.abs(dy) > 1e-10, dy, 1.0)  # avoid div-by-zero
+        safe_dy = np.where(np.abs(dy) > 1e-10, dy, 1.0)  
         t_frac = np.clip((y_o - canvas_y) / safe_dy, 0.0, 1.0)
 
-        # Exact impact positions on the canvas plane
+
         impact_pos = pos_o + t_frac[:, np.newaxis] * (pos_n - pos_o)
-        impact_pos[:, 1] = canvas_y   # Snap Y exactly to canvas plane
+        impact_pos[:, 1] = canvas_y   
 
         if not hasattr(self, '_ccd_tick'):
             self._ccd_tick = 0
         self._ccd_tick += 1
-        
-        # Log collisions
+
+
         if len(hit_global) > 0:
             if self._ccd_tick % 10 == 0:
                 logger.debug(f"[CCD] {len(hit_global)} particle(s) collided with canvas at Y={canvas_y:.2f}")
@@ -259,9 +259,9 @@ class CollisionDetector:
         return idx[hit_mask]
 
 
-# ---------------------------------------------------------------------------
-# PaintVolume tracker
-# ---------------------------------------------------------------------------
+
+
+
 
 class PaintVolume:
     """
@@ -342,16 +342,16 @@ class PaintVolume:
         )
 
 
-# ---------------------------------------------------------------------------
-# __main__ standalone runner
-# ---------------------------------------------------------------------------
+
+
+
 
 if __name__ == "__main__":
     import sys, os
     sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
     print("=== Analytic Drag Stability Test ===")
-    # Large dt=0.1s, tiny mass=0.001kg — should be stable with analytic drag
+
     from particles.particle_system import ParticleSystem
 
     sys_p = ParticleSystem(capacity=10)
@@ -376,7 +376,7 @@ if __name__ == "__main__":
 
     print("\n=== CCD Tunneling Test ===")
     sys_p2 = ParticleSystem(capacity=10)
-    # Particle starts at y=0.1, large dt will put it at y=-5 in one step
+
     idx2 = sys_p2.emit(
         position=np.array([1.0, 0.1, 0.5], dtype=np.float32),
         velocity=np.array([0.0, -50.0, 0.0], dtype=np.float32),
@@ -397,8 +397,8 @@ if __name__ == "__main__":
         print(f"  Impact Y at canvas: {'PASS' if y_ok else 'FAIL'}")
 
     print("\n=== PaintVolume Test ===")
-    pv = PaintVolume(initial_volume=0.010)  # 10 litres
+    pv = PaintVolume(initial_volume=0.010)  
     print(f"  Initial: {pv}")
-    pv.drain_by_mass(0.001 * 1300.0)  # drain 1 litre
+    pv.drain_by_mass(0.001 * 1300.0)  
     print(f"  After drain: {pv}")
     print(f"  Fill fraction: {pv.fill_fraction:.1%} (expected 90%): {'PASS' if abs(pv.fill_fraction - 0.9) < 0.001 else 'FAIL'}")

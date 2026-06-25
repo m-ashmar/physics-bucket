@@ -72,9 +72,9 @@ from physics.integrators import rk4_step
 from utils.math_utils import Vector3
 
 
-# ---------------------------------------------------------------------------
-# Data Classes
-# ---------------------------------------------------------------------------
+
+
+
 
 @dataclass
 class Rope:
@@ -85,8 +85,8 @@ class Rope:
         |r_bucket − r_pivot| = length  (constant)
     This eliminates the radial degree of freedom, reducing the system to 2 DOFs.
     """
-    length: float = PendulumConfig.ROPE_LENGTH    # metres
-    damping: float = PendulumConfig.DAMPING_COEFFICIENT  # N·m·s — rope/pivot damping
+    length: float = PendulumConfig.ROPE_LENGTH    
+    damping: float = PendulumConfig.DAMPING_COEFFICIENT  
 
     def __post_init__(self) -> None:
         if self.length <= 0.0:
@@ -103,9 +103,9 @@ class Bucket:
     The bucket is treated as a rigid body with lumped mass.  Its aerodynamic
     properties determine the quadratic drag force experienced mid-swing.
     """
-    mass: float = PendulumConfig.BUCKET_MASS                # kg
-    drag_coefficient: float = PendulumConfig.BUCKET_DRAG_COEFF  # Cd (dimensionless)
-    frontal_area: float = PendulumConfig.BUCKET_FRONTAL_AREA    # m²
+    mass: float = PendulumConfig.BUCKET_MASS                
+    drag_coefficient: float = PendulumConfig.BUCKET_DRAG_COEFF  
+    frontal_area: float = PendulumConfig.BUCKET_FRONTAL_AREA    
 
     def __post_init__(self) -> None:
         if self.mass <= 0.0:
@@ -162,9 +162,9 @@ class PendulumState:
         )
 
 
-# ---------------------------------------------------------------------------
-# PendulumSolver
-# ---------------------------------------------------------------------------
+
+
+
 
 class PendulumSolver:
     """
@@ -193,21 +193,21 @@ class PendulumSolver:
         self.state = initial_state or PendulumState()
         self.gravity = gravity
 
-        # Pre-compute normalised coefficients (avoids per-step division)
-        # κ  = b / (mL²)  — normalised linear damping (s⁻¹)
+
+
         self._kappa: float = (
             self.rope.damping / (self.bucket.mass * self.rope.length ** 2)
         )
 
-        # C_n = ½ρCdA / m  — normalised drag factor (m⁻¹)
+
         self._drag_norm: float = self.bucket.drag_factor / self.bucket.mass
 
-        # Update tension in the initial state
+
         self._update_tension()
 
-    # ------------------------------------------------------------------
-    # Equations of Motion
-    # ------------------------------------------------------------------
+
+
+
 
     def _derivatives(self, t: float, y: np.ndarray) -> np.ndarray:
         """
@@ -232,27 +232,27 @@ class PendulumSolver:
         sin_theta = math.sin(theta)
         cos_theta = math.cos(theta)
 
-        # ── Speed of the bucket tip (metres/second) ──────────────────────
-        # |v| = L · √(θ̇² + sin²θ · φ̇²)
+
+
         speed = L * math.sqrt(theta_dot**2 + (sin_theta * phi_dot)**2)
 
-        # ── Normalised total dissipation coefficient ──────────────────────
-        # Combines linear damping κ and quadratic drag C_n · speed.
-        # Applied uniformly to both angular velocity components.
+
+
+
         dissipation = self._kappa + self._drag_norm * speed
 
-        # ── θ̈ : Polar angular acceleration ───────────────────────────────
-        # Conservative: centrifugal term + gravity restoring torque
+
+
         theta_ddot_conservative = (
             sin_theta * cos_theta * phi_dot**2
             - (g / L) * sin_theta
         )
-        # Dissipative: linear damping + quadratic air drag (oppose θ̇)
+
         theta_ddot = theta_ddot_conservative - dissipation * theta_dot
 
-        # ── φ̈ : Azimuthal angular acceleration ───────────────────────────
-        # Conservative: Coriolis-like coupling term
-        # Guard against θ ≈ 0 or π (gimbal singularity) with a small epsilon
+
+
+
         if abs(sin_theta) < 1e-9:
             phi_ddot = 0.0
         else:
@@ -261,9 +261,9 @@ class PendulumSolver:
 
         return np.array([theta_dot, phi_dot, theta_ddot, phi_ddot], dtype=np.float64)
 
-    # ------------------------------------------------------------------
-    # Tension Calculation
-    # ------------------------------------------------------------------
+
+
+
 
     def _update_tension(self) -> None:
         """
@@ -291,9 +291,9 @@ class PendulumSolver:
         self.state.tension = m * (centripetal + g * math.cos(s.theta))
         self.state.rope_slack = self.state.tension < 0.0
 
-    # ------------------------------------------------------------------
-    # Integration Step
-    # ------------------------------------------------------------------
+
+
+
 
     def step(self, dt: float) -> None:
         """
@@ -305,21 +305,21 @@ class PendulumSolver:
         y_current = self.state.to_array()
         y_next = rk4_step(self._derivatives, self.state.time, y_current, dt)
 
-        # Wrap φ to [−π, π] to prevent numerical accumulation
+
         y_next[1] = _wrap_angle(y_next[1])
 
-        # NOTE: θ is NOT clamped here. The singularity at θ≈0 is handled
-        # inside _derivatives by zeroing φ̈ when sin(θ) < 1e-9. Clamping θ
-        # away from zero would inject artificial potential energy on every
-        # oscillation, causing a 30%+ energy drift in undamped runs.
-        # θ naturally stays in (0, π] for physically valid initial conditions.
+
+
+
+
+
 
         self.state = PendulumState.from_array(y_next, time=self.state.time + dt)
         self._update_tension()
 
-    # ------------------------------------------------------------------
-    # State Accessors
-    # ------------------------------------------------------------------
+
+
+
 
     def get_position(self) -> Vector3:
         """
@@ -406,9 +406,9 @@ class PendulumSolver:
         self._update_tension()
 
 
-# ---------------------------------------------------------------------------
-# Private Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 def _wrap_angle(angle: float) -> float:
     """Wrap an angle to the range [−π, π]."""

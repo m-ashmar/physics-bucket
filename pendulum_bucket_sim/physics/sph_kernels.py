@@ -45,9 +45,9 @@ from typing import NamedTuple
 import numpy as np
 
 
-# ---------------------------------------------------------------------------
-# Coefficient Cache
-# ---------------------------------------------------------------------------
+
+
+
 
 class KernelCoefficients(NamedTuple):
     """
@@ -55,11 +55,11 @@ class KernelCoefficients(NamedTuple):
     Computing these once per smoothing-length change avoids repeated
     expensive divisions and powers inside the inner SPH loop.
     """
-    h: float          # smoothing length (m)
-    h_sq: float       # h²
-    poly6: float      # 315 / (64π h⁹)
-    spiky: float      # 45  / (π h⁶)   — note: sign applied in gradient formula
-    viscosity: float  # 45  / (π h⁶)
+    h: float          
+    h_sq: float       
+    poly6: float      
+    spiky: float      
+    viscosity: float  
 
 
 def kernel_coefficients(h: float) -> KernelCoefficients:
@@ -82,7 +82,7 @@ def kernel_coefficients(h: float) -> KernelCoefficients:
     h9 = h6 * h2 * h
 
     poly6     = 315.0 / (64.0 * math.pi * h9)
-    spiky     = 45.0  / (math.pi * h6)   # sign applied in gradient
+    spiky     = 45.0  / (math.pi * h6)   
     viscosity = 45.0  / (math.pi * h6)
 
     return KernelCoefficients(
@@ -93,9 +93,9 @@ def kernel_coefficients(h: float) -> KernelCoefficients:
     )
 
 
-# ---------------------------------------------------------------------------
-# 1. Poly6 Kernel  —  Density estimation
-# ---------------------------------------------------------------------------
+
+
+
 
 def W_poly6(r_sq: float, coeff: KernelCoefficients) -> float:
     """
@@ -117,7 +117,7 @@ def W_poly6(r_sq: float, coeff: KernelCoefficients) -> float:
     """
     if r_sq > coeff.h_sq:
         return 0.0
-    diff = coeff.h_sq - r_sq          # (h² − r²), always ≥ 0 inside support
+    diff = coeff.h_sq - r_sq          
     return coeff.poly6 * diff * diff * diff
 
 
@@ -137,9 +137,9 @@ def W_poly6_vec(r_sq_array: np.ndarray, coeff: KernelCoefficients) -> np.ndarray
     return coeff.poly6 * diff ** 3
 
 
-# ---------------------------------------------------------------------------
-# 2. Spiky Kernel Gradient  —  Pressure forces
-# ---------------------------------------------------------------------------
+
+
+
 
 def grad_W_spiky(
     r_vec: np.ndarray,
@@ -172,10 +172,10 @@ def grad_W_spiky(
         return np.zeros(3, dtype=np.float64)
 
     h_minus_r = coeff.h - r
-    magnitude = coeff.spiky * h_minus_r * h_minus_r   # 45/πh⁶ · (h−r)²
-    r_hat = r_vec / r                                  # unit vector r̂
+    magnitude = coeff.spiky * h_minus_r * h_minus_r   
+    r_hat = r_vec / r                                  
 
-    # Negative sign: gradient points from j toward i
+
     return -magnitude * r_hat
 
 
@@ -195,20 +195,20 @@ def grad_W_spiky_batch(
     Returns:
         (N, 3) array of gradient vectors.
     """
-    inside = (rs > 1e-12) & (rs <= coeff.h)      # (N,) bool
+    inside = (rs > 1e-12) & (rs <= coeff.h)      
     h_minus_r = np.where(inside, coeff.h - rs, 0.0)
-    magnitude = coeff.spiky * h_minus_r ** 2       # (N,)
+    magnitude = coeff.spiky * h_minus_r ** 2       
 
-    # Safe normalise — avoid division by zero at r≈0
+
     safe_r = np.where(rs > 1e-12, rs, 1.0)
-    r_hat = r_vecs / safe_r[:, np.newaxis]         # (N, 3)
+    r_hat = r_vecs / safe_r[:, np.newaxis]         
 
-    return -magnitude[:, np.newaxis] * r_hat        # (N, 3)
+    return -magnitude[:, np.newaxis] * r_hat        
 
 
-# ---------------------------------------------------------------------------
-# 3. Viscosity Kernel Laplacian  —  Viscosity forces
-# ---------------------------------------------------------------------------
+
+
+
 
 def lap_W_viscosity(r: float, coeff: KernelCoefficients) -> float:
     """
@@ -249,9 +249,9 @@ def lap_W_viscosity_vec(rs: np.ndarray, coeff: KernelCoefficients) -> np.ndarray
     return np.where(inside, coeff.viscosity * (coeff.h - rs), 0.0)
 
 
-# ---------------------------------------------------------------------------
-# Analytical Normalization Check (for validation)
-# ---------------------------------------------------------------------------
+
+
+
 
 def integrate_poly6_numerical(coeff: KernelCoefficients, n_shells: int = 500) -> float:
     """

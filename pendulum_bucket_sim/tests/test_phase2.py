@@ -45,9 +45,9 @@ from config import GRAVITY, PAINT_DENSITY, ParticleConfig
 from utils.math_utils import Vector3
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 CANVAS_Y = -2.0
 VERTICAL_POS = Vector3(0.0, -2.0, 0.0)
@@ -67,9 +67,9 @@ def make_particle(system, pos=(0.0, 1.0, 0.0), vel=(0.0, 0.0, 0.0),
     return idx
 
 
-# ===========================================================================
-# Criterion 1 — Emission Rate Within ±5% of Torricelli Reference
-# ===========================================================================
+
+
+
 
 class TestEmissionRateTorricelli:
 
@@ -81,24 +81,24 @@ class TestEmissionRateTorricelli:
         then compare to the theoretical Torricelli rate.
         """
         r_hole = 0.005
-        h_eff = 0.25       # 25 cm fluid head above hole
+        h_eff = 0.25       
         g = GRAVITY
         Cd = DISCHARGE_CD
 
-        # Theoretical exit velocity and flow rate
+
         v_exit_theory = Cd * math.sqrt(2.0 * g * h_eff)
         A_hole = math.pi * r_hole ** 2
         Q_theory = Cd * A_hole * v_exit_theory
 
-        # Theoretical particle emission rate
+
         m_particle = ParticleConfig.PARTICLE_MASS
         n_per_sec_theory = Q_theory * PAINT_DENSITY / m_particle
 
-        # Set up emitter with fixed fluid level
+
         hole = CircularHole(radius=r_hole,
                             position_local=np.array([0.0, 0.0, 0.0]))
         bucket = BucketGeometry(height=h_eff, radius=0.15, holes=[hole])
-        # Fill exactly to h_eff height so fill_fraction = 1.0 → h = h_eff
+
         fluid = FluidState(
             fill_volume=bucket.inner_volume,
             bucket_volume=bucket.inner_volume,
@@ -110,13 +110,13 @@ class TestEmissionRateTorricelli:
             rng_seed=0,
         )
 
-        # Run for 1 second total
+
         dt = 0.005
         n_steps = int(1.0 / dt)
         for _ in range(n_steps):
             emitter.process(VERTICAL_POS, STILL, dt)
 
-        actual_rate = emitter.total_emitted / 1.0   # particles/sec
+        actual_rate = emitter.total_emitted / 1.0   
         rel_error = abs(actual_rate - n_per_sec_theory) / n_per_sec_theory
         assert rel_error < 0.05, (
             f"Emission rate error {rel_error:.2%} > 5%. "
@@ -124,9 +124,9 @@ class TestEmissionRateTorricelli:
         )
 
 
-# ===========================================================================
-# Criterion 2 — v_exit = 0 when h_eff <= 0 (No NaN)
-# ===========================================================================
+
+
+
 
 class TestGeffClamp:
 
@@ -135,11 +135,11 @@ class TestGeffClamp:
         Roadmap criterion 2: g_eff clamped to ≥ 0 prevents NaN from sqrt(-).
         Horizontal bucket → g_eff ≈ 0 → h_eff = 0 → v_exit = 0, not NaN.
         """
-        # Horizontal position → g_eff = 0
+
         horizontal_pos = Vector3(2.0, 0.0, 0.0)
         g_eff = effective_gravity_factor(horizontal_pos, GRAVITY)
 
-        # The clamp: h_eff = max(0, ...)  then v_exit = Cd * sqrt(2*g_eff*h_eff)
+
         h_eff = max(0.0, g_eff * 0.25)
         v_exit = DISCHARGE_CD * math.sqrt(2.0 * max(0.0, g_eff) * max(0.0, h_eff))
 
@@ -166,10 +166,10 @@ class TestGeffClamp:
     def test_g_eff_never_negative(self):
         """effective_gravity_factor must always return ≥ 0."""
         test_positions = [
-            Vector3(0.0, -2.0, 0.0),    # vertical down
-            Vector3(2.0, 0.0, 0.0),     # horizontal
-            Vector3(1.0, 1.0, 0.0),     # above pivot
-            Vector3(-1.5, -0.5, 0.8),   # arbitrary tilt
+            Vector3(0.0, -2.0, 0.0),    
+            Vector3(2.0, 0.0, 0.0),     
+            Vector3(1.0, 1.0, 0.0),     
+            Vector3(-1.5, -0.5, 0.8),   
         ]
         for pos in test_positions:
             g_eff = effective_gravity_factor(pos, GRAVITY)
@@ -178,9 +178,9 @@ class TestGeffClamp:
             )
 
 
-# ===========================================================================
-# Criterion 3 — Analytic Drag: Monotonically Decreasing Speed
-# ===========================================================================
+
+
+
 
 class TestAnalyticDrag:
 
@@ -241,9 +241,9 @@ class TestAnalyticDrag:
         assert speed < 1e-10, f"Stationary particle moved: speed={speed:.2e}"
 
 
-# ===========================================================================
-# Criterion 4 — CCD: Zero Particles Below Canvas in Active Pool
-# ===========================================================================
+
+
+
 
 class TestCCDCollision:
 
@@ -269,16 +269,16 @@ class TestCCDCollision:
         CCD must intercept it.
         """
         ps = ParticleSystem(capacity=10)
-        # Particle starts just above canvas, moving fast downward
+
         make_particle(ps, pos=(1.0, CANVAS_Y + 0.05, 0.5),
                       vel=(0.0, -100.0, 0.0))
 
         detector = CollisionDetector(canvas_y=CANVAS_Y)
         pos_before = ps.positions.copy()
-        # Large dt — particle would end far below canvas without CCD
+
         integrate_analytic(ps, dt=0.1, noise_field=None)
 
-        # After integration, particle is below canvas
+
         assert ps.positions[ps.active_indices[0], 1] < CANVAS_Y, \
             "Particle should be below canvas after large dt step"
 
@@ -294,9 +294,9 @@ class TestCCDCollision:
         """
         ps = ParticleSystem(capacity=100)
 
-        # Emit particles at varying heights, some will cross canvas this step
+
         for i in range(20):
-            y = CANVAS_Y + 0.02 * (i - 10)  # Range from below to above canvas
+            y = CANVAS_Y + 0.02 * (i - 10)  
             make_particle(ps, pos=(float(i), y, 0.0), vel=(0.0, -10.0, 0.0))
 
         detector = CollisionDetector(canvas_y=CANVAS_Y)
@@ -304,12 +304,12 @@ class TestCCDCollision:
         integrate_analytic(ps, dt=0.05, noise_field=None)
         hits, impact = detector.detect(ps, pos_before)
 
-        # Correct impact positions and kill
+
         if len(hits) > 0:
             ps.positions[hits] = impact
             ps.kill_batch(hits)
 
-        # Check: no active particle below canvas
+
         active_idx = ps.active_indices
         if len(active_idx) > 0:
             y_vals = ps.positions[active_idx, 1]
@@ -330,9 +330,9 @@ class TestCCDCollision:
         assert len(hits) == 0, "Particle above canvas should not be hit"
 
 
-# ===========================================================================
-# Criterion 5 — Noise Field Determinism
-# ===========================================================================
+
+
+
 
 class TestNoiseDeterminism:
 
@@ -386,9 +386,9 @@ class TestNoiseDeterminism:
         assert result.shape == (0, 3)
 
 
-# ===========================================================================
-# Criterion 6 — Volume Conservation Within 0.1%
-# ===========================================================================
+
+
+
 
 class TestVolumeConservation:
 
@@ -403,9 +403,9 @@ class TestVolumeConservation:
         total_mass_emitted = 0.0
         m_particle = ParticleConfig.PARTICLE_MASS
 
-        # Simulate 1000 emission steps
+
         n_steps = 1000
-        n_per_step = 5   # 5 particles per step
+        n_per_step = 5   
         for _ in range(n_steps):
             mass_step = n_per_step * m_particle
             pv.drain_by_mass(mass_step)
@@ -425,7 +425,7 @@ class TestVolumeConservation:
         """PaintVolume must never go below zero even with excess drain."""
         pv = PaintVolume(initial_volume=0.001)
         for _ in range(1000):
-            pv.drain_by_mass(1.0)   # Request far more than available
+            pv.drain_by_mass(1.0)   
         assert pv.remaining >= 0.0
 
     def test_paint_volume_fill_fraction_decreases(self):
@@ -466,9 +466,9 @@ class TestVolumeConservation:
             )
 
 
-# ===========================================================================
-# Additional Integration Tests
-# ===========================================================================
+
+
+
 
 class TestPhase2Integration:
 
@@ -519,6 +519,6 @@ class TestPhase2Integration:
         vel1 = ps1.velocities[ps1.active_indices[0]]
         vel2 = ps2.velocities[ps2.active_indices[0]]
 
-        # Velocities must differ due to turbulence
+
         assert not np.allclose(vel1, vel2), \
             "Turbulence had no effect on particle velocity"

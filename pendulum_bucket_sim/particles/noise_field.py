@@ -43,20 +43,20 @@ from typing import Optional
 import numpy as np
 
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 
-_DEFAULT_T_FRAMES: int = 600      # 60 seconds of animation at 10 Hz sampling
+
+
+
+_DEFAULT_T_FRAMES: int = 600      
 _DEFAULT_NX: int = 32
 _DEFAULT_NY: int = 32
 _DEFAULT_NZ: int = 32
-_DEFAULT_WORLD_SCALE: float = 4.0  # metres — field spans a 4m³ cube
+_DEFAULT_WORLD_SCALE: float = 4.0  
 
 
-# ---------------------------------------------------------------------------
-# NoiseField
-# ---------------------------------------------------------------------------
+
+
+
 
 class NoiseField:
     """
@@ -99,13 +99,13 @@ class NoiseField:
         self.frequency = frequency
         self.use_simplex = use_simplex
 
-        # Pre-generate the field at construction time.
-        # Shape: (T, NX, NY, NZ, 3) — one noise value per axis per voxel
+
+
         self._field: np.ndarray = self._generate()
 
-    # ------------------------------------------------------------------
-    # Generation
-    # ------------------------------------------------------------------
+
+
+
 
     def _generate(self) -> np.ndarray:
         """
@@ -135,24 +135,24 @@ class NoiseField:
 
     def _generate_simplex(self, opensimplex_module, shape: tuple) -> np.ndarray:
         """Generate field using opensimplex for smooth correlated noise."""
-        # opensimplex >= 0.4 uses seed() context or global seed
+
         try:
             opensimplex_module.seed(self.seed)
             noise2 = opensimplex_module.noise2
         except AttributeError:
-            # Older API
+
             gen = opensimplex_module.OpenSimplex(self.seed)
             noise2 = gen.noise2
 
         field = np.zeros(shape, dtype=np.float32)
 
-        # Pre-compute coordinate arrays for vectorised evaluation
+
         t_coords = np.linspace(0, 4.0 * np.pi, self.t_frames)
         x_coords = np.linspace(0, self.frequency * self.world_scale, self.nx)
         y_coords = np.linspace(0, self.frequency * self.world_scale, self.ny)
         z_coords = np.linspace(0, self.frequency * self.world_scale, self.nz)
 
-        # Fill each axis channel with different phase offsets for independence
+
         phase_offsets = [0.0, 100.0, 200.0]
         for axis in range(3):
             ph = phase_offsets[axis]
@@ -160,7 +160,7 @@ class NoiseField:
                 for xi, x in enumerate(x_coords):
                     for yi, y in enumerate(y_coords):
                         for zi, z in enumerate(z_coords):
-                            # 2D noise evaluated at (spatial, time) for each axis
+
                             val = noise2(x + z * 0.5 + ph, y + t * 0.3 + ph)
                             field[ti, xi, yi, zi, axis] = float(val)
 
@@ -170,16 +170,16 @@ class NoiseField:
     def _generate_numpy(self, shape: tuple) -> np.ndarray:
         """Fallback: seeded NumPy random noise (less smooth but deterministic)."""
         rng = np.random.default_rng(self.seed)
-        # Use filtered (smoothed) random noise to approximate simplex texture
+
         raw = rng.uniform(-1.0, 1.0, shape).astype(np.float32)
-        # Apply a simple 3D box blur for spatial coherence (5-tap)
+
         from numpy.lib.stride_tricks import sliding_window_view
-        # Simple nearest-voxel lookup — no blur for simplicity/speed
+
         return (raw * self.amplitude).astype(np.float32)
 
-    # ------------------------------------------------------------------
-    # Sampling — single point
-    # ------------------------------------------------------------------
+
+
+
 
     def sample(
         self,
@@ -200,13 +200,13 @@ class NoiseField:
         Returns:
             (3,) float32 array — turbulence velocity [vx_turb, vy_turb, vz_turb].
         """
-        # Normalise coordinates to [0, grid_size)
+
         sx = (x / self.world_scale) % 1.0 * self.nx
         sy = (y / self.world_scale) % 1.0 * self.ny
         sz = (z / self.world_scale) % 1.0 * self.nz
         st = (t / t_period) % 1.0 * self.t_frames
 
-        # Integer floor indices (wrap-around via modulo)
+
         ix0 = int(sx) % self.nx
         iy0 = int(sy) % self.ny
         iz0 = int(sz) % self.nz
@@ -217,13 +217,13 @@ class NoiseField:
         iz1 = (iz0 + 1) % self.nz
         it1 = (it0 + 1) % self.t_frames
 
-        # Fractional part for interpolation
+
         fx = sx - int(sx)
         fy = sy - int(sy)
         fz = sz - int(sz)
         ft = st - int(st)
 
-        # 4D trilinear (quadrilinear) interpolation
+
         f = self._field
 
         c000 = f[it0, ix0, iy0, iz0]
@@ -235,7 +235,7 @@ class NoiseField:
         c110 = f[it0, ix1, iy1, iz0]
         c111 = f[it0, ix1, iy1, iz1]
 
-        # Trilinear in x, y, z at t0
+
         c_t0 = (
             c000 * (1 - fx) * (1 - fy) * (1 - fz) +
             c001 * (1 - fx) * (1 - fy) *       fz  +
@@ -247,7 +247,7 @@ class NoiseField:
             c111 *       fx  *       fy  *       fz
         )
 
-        # At t1
+
         d000 = f[it1, ix0, iy0, iz0]
         d001 = f[it1, ix0, iy0, iz1]
         d010 = f[it1, ix0, iy1, iz0]
@@ -270,9 +270,9 @@ class NoiseField:
 
         return ((1.0 - ft) * c_t0 + ft * c_t1).astype(np.float32)
 
-    # ------------------------------------------------------------------
-    # Sampling — batch (vectorised for N particles)
-    # ------------------------------------------------------------------
+
+
+
 
     def sample_batch(
         self,
@@ -295,13 +295,13 @@ class NoiseField:
         if N == 0:
             return np.empty((0, 3), dtype=np.float32)
 
-        # Normalise all spatial coords to [0, grid_size)
+
         sx = (positions[:, 0] / self.world_scale % 1.0) * self.nx
         sy = (positions[:, 1] / self.world_scale % 1.0) * self.ny
         sz = (positions[:, 2] / self.world_scale % 1.0) * self.nz
         st = (t / t_period % 1.0) * self.t_frames
 
-        # Floor indices
+
         ix0 = sx.astype(np.int32) % self.nx
         iy0 = sy.astype(np.int32) % self.ny
         iz0 = sz.astype(np.int32) % self.nz
@@ -311,15 +311,15 @@ class NoiseField:
         iy1 = (iy0 + 1) % self.ny
         iz1 = (iz0 + 1) % self.nz
 
-        # Fractional parts
-        fx = (sx - sx.astype(np.int32)).astype(np.float32)[:, None]  # (N,1)
+
+        fx = (sx - sx.astype(np.int32)).astype(np.float32)[:, None]  
         fy = (sy - sy.astype(np.int32)).astype(np.float32)[:, None]
         fz = (sz - sz.astype(np.int32)).astype(np.float32)[:, None]
         ft = float(st - int(st))
 
-        f = self._field  # (T, NX, NY, NZ, 3)
+        f = self._field  
 
-        # Gather 8 corners at t0 — shape (N, 3)
+
         c000 = f[it0, ix0, iy0, iz0]
         c001 = f[it0, ix0, iy0, iz1]
         c010 = f[it0, ix0, iy1, iz0]
@@ -340,7 +340,7 @@ class NoiseField:
             c111 *       fx  *       fy  *       fz
         )
 
-        # Gather 8 corners at t1
+
         d000 = f[it1, ix0, iy0, iz0]
         d001 = f[it1, ix0, iy0, iz1]
         d010 = f[it1, ix0, iy1, iz0]
@@ -364,9 +364,9 @@ class NoiseField:
         result = ((1.0 - ft) * c_t0 + ft * c_t1).astype(np.float32)
         return result
 
-    # ------------------------------------------------------------------
-    # Properties
-    # ------------------------------------------------------------------
+
+
+
 
     @property
     def memory_bytes(self) -> int:
@@ -382,9 +382,9 @@ class NoiseField:
         )
 
 
-# ---------------------------------------------------------------------------
-# __main__ standalone runner
-# ---------------------------------------------------------------------------
+
+
+
 
 if __name__ == "__main__":
     import time
@@ -396,16 +396,16 @@ if __name__ == "__main__":
     print(f"  Generated in {t1-t0:.2f}s")
     print(f"  {field}")
 
-    # Determinism check — two fields with same seed must be bit-identical
+
     field2 = NoiseField(seed=42, t_frames=60, nx=16, ny=16, nz=16, amplitude=0.3)
     identical = np.array_equal(field._field, field2._field)
     print(f"  Determinism check: {'PASS' if identical else 'FAIL - arrays differ!'}")
 
-    # Sample test
+
     turb = field.sample(1.0, -1.5, 0.5, t=5.0)
     print(f"  Sample at (1.0, -1.5, 0.5, t=5s): {turb}")
 
-    # Batch sample
+
     rng = np.random.default_rng(0)
     positions = rng.uniform(-2, 2, (100, 3)).astype(np.float32)
     batch = field.sample_batch(positions, t=5.0)

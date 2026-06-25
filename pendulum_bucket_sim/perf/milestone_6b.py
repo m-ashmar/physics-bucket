@@ -38,7 +38,7 @@ import warnings
 try:
     from numba import njit, prange
     NUMBA_AVAILABLE = True
-except ImportError:  # pragma: no cover
+except ImportError:  
     NUMBA_AVAILABLE = False
     warnings.warn(
         "Numba not installed — Milestone 6B JIT kernels unavailable. "
@@ -47,19 +47,19 @@ except ImportError:  # pragma: no cover
     )
 
 
-# ---------------------------------------------------------------------------
-# Kernel 1 — Particle Integration (gravity + analytic drag)
-# ---------------------------------------------------------------------------
+
+
+
 
 if NUMBA_AVAILABLE:
     @njit(parallel=True, cache=True, fastmath=True)
     def _integrate_batch_jit(
-        positions: np.ndarray,   # (N, 3) float32
-        velocities: np.ndarray,  # (N, 3) float32
-        active_mask: np.ndarray, # (N,)   bool
+        positions: np.ndarray,   
+        velocities: np.ndarray,  
+        active_mask: np.ndarray, 
         dt: float,
-        gravity: float,           # positive scalar (9.80665)
-        drag_k: float,            # drag coefficient = 0.5 * ρ * Cd * A / m
+        gravity: float,           
+        drag_k: float,            
     ) -> None:
         """
         In-place: apply gravity + analytic quadratic drag + update positions.
@@ -75,10 +75,10 @@ if NUMBA_AVAILABLE:
             vy = velocities[i, 1]
             vz = velocities[i, 2]
 
-            # Apply gravity to Y
+
             vy -= gravity * dt
 
-            # Analytic drag
+
             speed = (vx*vx + vy*vy + vz*vz) ** 0.5
             if speed > 1e-8:
                 factor = 1.0 / (1.0 + drag_k * speed * dt)
@@ -111,19 +111,19 @@ else:
         positions[idx] += v * dt
 
 
-# ---------------------------------------------------------------------------
-# Kernel 2 — CCD Ray-Plane Batch
-# ---------------------------------------------------------------------------
+
+
+
 
 if NUMBA_AVAILABLE:
     @njit(parallel=True, cache=True, fastmath=True)
     def _ccd_batch_jit(
-        pos_old: np.ndarray,   # (N, 3)
-        pos_new: np.ndarray,   # (N, 3)
-        active_mask: np.ndarray,  # (N,) bool
+        pos_old: np.ndarray,   
+        pos_new: np.ndarray,   
+        active_mask: np.ndarray,  
         canvas_y: float,
-        hit_flags: np.ndarray,    # (N,) bool  — output
-        impact_pos: np.ndarray,   # (N, 3) float32 — output (impact XYZ)
+        hit_flags: np.ndarray,    
+        impact_pos: np.ndarray,   
     ) -> None:
         """
         Detect particles that crossed canvas_y between pos_old and pos_new.
@@ -136,7 +136,7 @@ if NUMBA_AVAILABLE:
                 continue
             y0 = pos_old[i, 1]
             y1 = pos_new[i, 1]
-            # Crossed canvas plane from above (y0 > canvas_y, y1 <= canvas_y)
+
             if y0 > canvas_y and y1 <= canvas_y:
                 t = (y0 - canvas_y) / (y0 - y1 + 1e-30)
                 impact_pos[i, 0] = pos_old[i, 0] + t * (pos_new[i, 0] - pos_old[i, 0])
@@ -161,14 +161,14 @@ else:
             impact_pos[idx, 1] = canvas_y
 
 
-# ---------------------------------------------------------------------------
-# Kernel 3 — Ellipse Mask Fill
-# ---------------------------------------------------------------------------
+
+
+
 
 if NUMBA_AVAILABLE:
     @njit(cache=True, fastmath=True)
     def _ellipse_fill_jit(
-        mask: np.ndarray,     # (H, W) float32 — output, zero-initialised
+        mask: np.ndarray,     
         cos_a: float,
         sin_a: float,
         inv_a2: float,
@@ -186,13 +186,13 @@ if NUMBA_AVAILABLE:
             for c in range(W):
                 dy = r - cy
                 dx = c - cx
-                # Rotate
+
                 u = dx * cos_a + dy * sin_a
                 v = -dx * sin_a + dy * cos_a
-                # Ellipse distance squared
+
                 dist2 = u * u * inv_a2 + v * v * inv_b2
                 if dist2 <= 1.0:
-                    mask[r, c] = (1.0 - dist2) ** 2   # Raised-cosine profile
+                    mask[r, c] = (1.0 - dist2) ** 2   
 
 else:
     def _ellipse_fill_jit(mask, cos_a, sin_a, inv_a2, inv_b2):
@@ -209,15 +209,15 @@ else:
         mask[inside] = (1.0 - dist2[inside]) ** 2
 
 
-# ---------------------------------------------------------------------------
-# Kernel 4 — Drying step (wet→dry conversion + diffusion)
-# ---------------------------------------------------------------------------
+
+
+
 
 if NUMBA_AVAILABLE:
     @njit(parallel=True, cache=True, fastmath=True)
     def _drying_step_jit(
-        wet: np.ndarray,     # (H, W) float32 — in-place
-        dry: np.ndarray,     # (H, W) float32 — in-place
+        wet: np.ndarray,     
+        dry: np.ndarray,     
         drying_rate: float,
         absorption_rate: float,
         dt: float,
@@ -251,9 +251,9 @@ else:
         np.clip(wet, 0.0, None, out=wet)
 
 
-# ---------------------------------------------------------------------------
-# Integration shims — drop-in replacements for existing module functions
-# ---------------------------------------------------------------------------
+
+
+
 
 def integrate_analytic_jit(
     particle_system,
@@ -279,7 +279,7 @@ def integrate_analytic_jit(
         dt, gravity, drag_k,
     )
 
-    # Turbulence (must happen after drag, same as Phase 2)
+
     if noise_field is not None and len(active_idx) > 0:
         turb = noise_field.sample_batch(ps.positions[active_idx], t=sim_time)
         ps.velocities[active_idx] += turb.astype(np.float32) * dt
@@ -313,7 +313,7 @@ def install_jit_kernels(sim_context) -> bool:
     if not NUMBA_AVAILABLE:
         return False
 
-    # Warm-up JIT compilation (first call triggers compilation)
+
     import warnings
     N_warmup = 100
     ps = sim_context.particles
@@ -335,9 +335,9 @@ def install_jit_kernels(sim_context) -> bool:
     return True
 
 
-# ---------------------------------------------------------------------------
-# Benchmark
-# ---------------------------------------------------------------------------
+
+
+
 
 class Benchmark6B:
     """Benchmark JIT kernels vs NumPy baseline."""
@@ -362,7 +362,7 @@ class Benchmark6B:
                     mass=2.5e-5, radius=0.001,
                 )
 
-        # NumPy baseline
+
         for _ in range(5):
             numpy_integrate(ps_numpy, 0.005)
         t0 = time.perf_counter()
@@ -370,8 +370,8 @@ class Benchmark6B:
             numpy_integrate(ps_numpy, 0.005)
         t_numpy = time.perf_counter() - t0
 
-        # JIT (with warmup)
-        integrate_analytic_jit(ps_jit, 0.005)  # Warmup JIT
+
+        integrate_analytic_jit(ps_jit, 0.005)  
         for _ in range(5):
             integrate_analytic_jit(ps_jit, 0.005)
         t0 = time.perf_counter()
@@ -410,7 +410,7 @@ class Benchmark6B:
         print("=" * 65)
 
 
-import time  # noqa: E402  (needed inside class methods above)
+import time  
 
 if __name__ == "__main__":
     bench = Benchmark6B()

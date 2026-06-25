@@ -30,17 +30,17 @@ import numpy as np
 from typing import Callable, Protocol, Tuple
 
 
-# ---------------------------------------------------------------------------
-# Type Aliases
-# ---------------------------------------------------------------------------
 
-# A derivative function takes (t: float, y: np.ndarray) and returns dy/dt.
+
+
+
+
 DerivativeFunction = Callable[[float, np.ndarray], np.ndarray]
 
 
-# ---------------------------------------------------------------------------
-# 1. Explicit (Forward) Euler
-# ---------------------------------------------------------------------------
+
+
+
 
 def euler_step(
     f: DerivativeFunction,
@@ -78,9 +78,9 @@ def euler_step(
     return y + dt * f(t, y)
 
 
-# ---------------------------------------------------------------------------
-# 2. Semi-Implicit (Symplectic) Euler
-# ---------------------------------------------------------------------------
+
+
+
 
 def semi_implicit_euler_step(
     f_velocity: DerivativeFunction,
@@ -131,18 +131,18 @@ def semi_implicit_euler_step(
     Returns:
         Tuple (q_new, p_new) — updated position and velocity.
     """
-    # Step 1: Update velocity/momentum using force at current position.
+
     p_new = p + dt * f_position(t, q)
 
-    # Step 2: Update position using the newly updated velocity.
+
     q_new = q + dt * f_velocity(t, p_new)
 
     return q_new, p_new
 
 
-# ---------------------------------------------------------------------------
-# 3. Velocity Verlet
-# ---------------------------------------------------------------------------
+
+
+
 
 def verlet_step(
     acceleration_fn: Callable[[float, np.ndarray], np.ndarray],
@@ -190,24 +190,24 @@ def verlet_step(
     Returns:
         Tuple (position_new, velocity_new).
     """
-    # Step 1: Evaluate acceleration at current position.
+
     a_current = acceleration_fn(t, position)
 
-    # Step 2: Update position using current velocity and acceleration.
+
     position_new = position + velocity * dt + 0.5 * a_current * (dt ** 2)
 
-    # Step 3: Evaluate acceleration at the new position.
+
     a_next = acceleration_fn(t + dt, position_new)
 
-    # Step 4: Update velocity by averaging start and end accelerations.
+
     velocity_new = velocity + 0.5 * (a_current + a_next) * dt
 
     return position_new, velocity_new
 
 
-# ---------------------------------------------------------------------------
-# 4. Runge-Kutta 4th Order (RK4)
-# ---------------------------------------------------------------------------
+
+
+
 
 def rk4_step(
     f: DerivativeFunction,
@@ -269,9 +269,9 @@ def rk4_step(
     return y + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
 
-# ---------------------------------------------------------------------------
-# Integrator Comparison Utility (for testing / validation)
-# ---------------------------------------------------------------------------
+
+
+
 
 def compare_integrators(
     f: DerivativeFunction,

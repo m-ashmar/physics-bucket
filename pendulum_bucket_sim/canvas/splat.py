@@ -52,40 +52,40 @@ import numpy as np
 from canvas.canvas import Canvas, CanvasMaterial
 from canvas.mask import EllipseMaskGenerator
 
-# Paint physical properties (default acrylic/latex)
-_PAINT_DENSITY: float = 1300.0    # kg/m³
-_PAINT_VISCOSITY: float = 0.1     # Pa·s  (~100 cP — medium-consistency acrylic)
-_PAINT_SURFACE_TENSION: float = 0.035  # N/m  (~35 mN/m for water-based paint)
 
-# Canvas normal — always +Y (vertical canvas in world frame)
+_PAINT_DENSITY: float = 1300.0    
+_PAINT_VISCOSITY: float = 0.1     
+_PAINT_SURFACE_TENSION: float = 0.035  
+
+
 _CANVAS_NORMAL: np.ndarray = np.array([0.0, 1.0, 0.0], dtype=np.float64)
 
 
-# ---------------------------------------------------------------------------
-# SplatResult (diagnostic data returned per impact)
-# ---------------------------------------------------------------------------
+
+
+
 
 @dataclass
 class SplatResult:
     """Diagnostic data from one splat event."""
-    We: float           # Weber number
-    Re: float           # Reynolds number
-    K: float            # Splash parameter
-    beta_max: float     # Maximum spread factor
-    D_max_m: float      # Max splat diameter (metres)
-    D_max_px: float     # Max splat diameter (pixels)
-    a_px: float         # Semi-major axis (pixels)
-    b_px: float         # Semi-minor axis (pixels)
-    angle_rad: float    # Ellipse orientation (radians)
-    volume: float       # Deposited volume (m³)
-    splashed: bool      # True if K > K_critical → satellites spawned
-    center_row: int     # Pixel row of impact centre
-    center_col: int     # Pixel col of impact centre
+    We: float           
+    Re: float           
+    K: float            
+    beta_max: float     
+    D_max_m: float      
+    D_max_px: float     
+    a_px: float         
+    b_px: float         
+    angle_rad: float    
+    volume: float       
+    splashed: bool      
+    center_row: int     
+    center_col: int     
 
 
-# ---------------------------------------------------------------------------
-# SplatProcessor
-# ---------------------------------------------------------------------------
+
+
+
 
 class SplatProcessor:
     """
@@ -114,16 +114,16 @@ class SplatProcessor:
         self.mu = paint_viscosity
         self.sigma = surface_tension
 
-    # ------------------------------------------------------------------
-    # Primary interface
-    # ------------------------------------------------------------------
+
+
+
 
     def process_impact(
         self,
-        impact_pos_world: np.ndarray,   # (3,) XYZ world coords
-        v_impact: np.ndarray,           # (3,) m/s velocity at impact
-        mass: float,                    # kg
-        radius: float,                  # m (droplet radius before impact)
+        impact_pos_world: np.ndarray,   
+        v_impact: np.ndarray,           
+        mass: float,                    
+        radius: float,                  
         material: Optional[CanvasMaterial] = None,
     ) -> SplatResult:
         """
@@ -142,60 +142,60 @@ class SplatProcessor:
         """
         mat = material or self.canvas.material
 
-        # ── 1. Velocity decomposition ──────────────────────────────────
+
         v = np.asarray(v_impact, dtype=np.float64)
         normal = _CANVAS_NORMAL
 
-        v_n_scalar = float(np.dot(v, normal))    # signed (negative = toward canvas)
+        v_n_scalar = float(np.dot(v, normal))    
         v_normal_vec = v_n_scalar * normal
         v_tang_vec = v - v_normal_vec
 
-        # Speed magnitudes (use absolute values)
+
         v_n = abs(v_n_scalar)
         v_t = float(np.linalg.norm(v_tang_vec))
 
-        # Clamp to avoid numerical issues with near-zero impact
+
         v_n = max(v_n, 0.01)
 
-        # ── 2. Initial droplet diameter ───────────────────────────────
-        D0 = 2.0 * max(radius, 1e-4)   # metres
 
-        # ── 3. Dimensionless numbers ──────────────────────────────────
+        D0 = 2.0 * max(radius, 1e-4)   
+
+
         We = self.rho * v_n**2 * D0 / self.sigma
         Re = self.rho * v_n * D0 / self.mu
 
-        # ── 4. Maximum spread factor (Pasandideh-Fard, 1996) ──────────
-        # β_max = 1 + 0.48·We^0.5·exp(-1.48·We^0.22·Re^-0.21)
+
+
         exponent = -1.48 * (We ** 0.22) * (Re ** -0.21)
         beta_max = 1.0 + 0.48 * math.sqrt(We) * math.exp(max(exponent, -100.0))
         D_max = beta_max * D0 * mat.spread_factor
 
-        # ── 5. Ellipse geometry ───────────────────────────────────────
-        # Elongation along tangential direction proportional to v_t/v_n ratio
+
+
         elongation = max(1.0, 1.0 + v_t / (v_n + 0.1))
 
-        # Convert metres to pixels
+
         D_max_px = self.canvas.metres_to_pixels(D_max)
         a_px = max(0.5 * D_max_px * elongation, 1.0)
         b_px = max(0.5 * D_max_px / elongation, 0.5)
 
-        # Orientation: angle of tangential velocity in XZ canvas plane
+
         if v_t > 0.01:
             angle_rad = math.atan2(v_tang_vec[2], v_tang_vec[0])
         else:
             angle_rad = 0.0
 
-        # ── 6. Splash parameter ───────────────────────────────────────
+
         K = We * math.sqrt(max(Re, 1.0))
         splashed = K > mat.K_critical
 
-        # ── 7. Map impact position to canvas pixels ───────────────────
-        # Canvas is in Y-plane; X and Z world coords → col and row
+
+
         x_world = float(impact_pos_world[0])
         z_world = float(impact_pos_world[2])
         center_row, center_col = self.canvas.world_to_pixel(x_world, z_world)
 
-        # ── 8. Generate normalised mask ───────────────────────────────
+
         mask, (row0, col0) = self.mask_gen.generate(
             center_row=center_row,
             center_col=center_col,
@@ -204,7 +204,7 @@ class SplatProcessor:
             angle_rad=angle_rad,
         )
 
-        # ── 9. Deposit volume ─────────────────────────────────────────
+
         volume = mass / self.rho
         self.canvas.deposit(mask, row0, col0, volume)
 

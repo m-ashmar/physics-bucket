@@ -58,9 +58,9 @@ from utils.math_utils import Vector3
 from config import GRAVITY
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 def make_full_bucket(fill_frac: float = 1.0) -> tuple:
     """Return a standard bucket geometry + fluid state."""
@@ -97,14 +97,14 @@ def make_emitter(
     return emitter, sys
 
 
-# Bucket hanging straight down (no tilt)
+
 VERTICAL_POS = Vector3(0.0, -2.0, 0.0)
 STILL = Vector3(0.0, 0.0, 0.0)
 
 
-# ===========================================================================
-# Group 1 — Geometry
-# ===========================================================================
+
+
+
 
 class TestHoleGeometry:
 
@@ -121,7 +121,7 @@ class TestHoleGeometry:
         """All sampled positions must lie within the hole radius."""
         hole = CircularHole(radius=0.01, position_local=np.zeros(3))
         rng = np.random.default_rng(42)
-        positions = hole.sample_positions(1000, rng)   # (1000, 3)
+        positions = hole.sample_positions(1000, rng)   
 
         t1, t2 = _get_tangent_pair(hole.exit_dir_local)
         r_sq = (
@@ -169,9 +169,9 @@ class TestHoleGeometry:
         assert abs(bucket.inner_volume - expected) < 1e-12
 
 
-# ===========================================================================
-# Group 2 — Physics (Torricelli)
-# ===========================================================================
+
+
+
 
 class TestTorricelli:
 
@@ -186,13 +186,13 @@ class TestTorricelli:
         Bucket hanging at 90° from pivot (horizontal):
         bucket_down = (1, 0, 0) — perpendicular to gravity → g_eff = 0.
         """
-        pos = Vector3(2.0, 0.0, 0.0)   # Horizontal to the right of pivot
+        pos = Vector3(2.0, 0.0, 0.0)   
         g_eff = effective_gravity_factor(pos, GRAVITY)
         assert abs(g_eff) < 1e-10, f"Expected g_eff≈0 for horizontal, got {g_eff:.6f}"
 
     def test_g_eff_45_degree_tilt(self):
         """45° tilt → g_eff = g · cos(45°) = g / √2."""
-        pos = Vector3(1.0, -1.0, 0.0)   # 45° from vertical
+        pos = Vector3(1.0, -1.0, 0.0)   
         g_eff = effective_gravity_factor(pos, GRAVITY)
         expected = GRAVITY / math.sqrt(2.0)
         assert abs(g_eff - expected) < 1e-6, (
@@ -217,8 +217,8 @@ class TestTorricelli:
     def test_effective_head_zero_when_hole_above_fluid(self):
         """Side hole above fluid surface → h_eff = 0 (no flow)."""
         bucket, fluid = make_full_bucket(fill_frac=0.3)
-        fill_h = 0.3 * bucket.height   # 0.09 m
-        # Place side hole at 0.20 m (above fill level of 0.09 m)
+        fill_h = 0.3 * bucket.height   
+
         hole = CircularHole(
             radius=0.005,
             position_local=np.array([bucket.radius, 0.20, 0.0]),
@@ -232,11 +232,11 @@ class TestTorricelli:
         """
         Verify: v_exit = Cd · √(2 g h_eff) directly.
         """
-        h_eff = 0.20  # 20 cm head
+        h_eff = 0.20  
         g = GRAVITY
         expected_v = DISCHARGE_CD * math.sqrt(2.0 * g * h_eff)
 
-        # Compute via emitter logic
+
         v_exit = DISCHARGE_CD * math.sqrt(2.0 * g * h_eff)
         assert abs(v_exit - expected_v) < 1e-12
 
@@ -247,9 +247,9 @@ class TestTorricelli:
         assert v_exit == 0.0
 
 
-# ===========================================================================
-# Group 3 — Emission Rate
-# ===========================================================================
+
+
+
 
 class TestEmissionRate:
 
@@ -292,7 +292,7 @@ class TestEmissionRate:
 
     def test_emission_stops_when_empty(self):
         """After bucket empties, zero new particles must be emitted."""
-        hole = CircularHole(radius=0.02)  # Large hole to drain quickly
+        hole = CircularHole(radius=0.02)  
         bucket = BucketGeometry(height=0.30, radius=0.15, holes=[hole])
         fluid = FluidState(fill_volume=1e-6, bucket_volume=bucket.inner_volume)
         sys = make_system()
@@ -301,7 +301,7 @@ class TestEmissionRate:
         emitter.process(VERTICAL_POS, STILL, dt=1.0)
         n_after_empty = emitter.total_emitted
 
-        # Run more steps — no more particles should appear
+
         for _ in range(10):
             emitter.process(VERTICAL_POS, STILL, dt=0.1)
 
@@ -325,9 +325,9 @@ class TestEmissionRate:
         )
 
 
-# ===========================================================================
-# Group 4 — Multi-Hole
-# ===========================================================================
+
+
+
 
 class TestMultiHole:
 
@@ -350,11 +350,11 @@ class TestMultiHole:
         """Side hole below fill level must emit particles."""
         side_hole = CircularHole(
             radius=0.008,
-            position_local=np.array([0.15, 0.05, 0.0]),   # y=5cm, submerged when fill>5cm
+            position_local=np.array([0.15, 0.05, 0.0]),   
             exit_dir_local=np.array([1.0, 0.0, 0.0]),
             location=HoleLocation.SIDE,
         )
-        # Fill to 15 cm — side hole at 5 cm is submerged
+
         emitter, sys = make_emitter([side_hole], fill_frac=0.5, seed=20)
 
         for _ in range(20):
@@ -366,11 +366,11 @@ class TestMultiHole:
         """Side hole above fill level must NOT emit."""
         side_hole = CircularHole(
             radius=0.01,
-            position_local=np.array([0.15, 0.25, 0.0]),   # y=25cm
+            position_local=np.array([0.15, 0.25, 0.0]),   
             exit_dir_local=np.array([1.0, 0.0, 0.0]),
             location=HoleLocation.SIDE,
         )
-        # Fill to only 10% = 3 cm — hole at 25 cm is above fluid
+
         emitter, sys = make_emitter([side_hole], fill_frac=0.1, seed=30)
 
         for _ in range(50):
@@ -392,9 +392,9 @@ class TestMultiHole:
         assert emitter.total_emitted > 0
 
 
-# ===========================================================================
-# Group 5 — Fluid Drain
-# ===========================================================================
+
+
+
 
 class TestFluidDrain:
 
@@ -428,7 +428,7 @@ class TestFluidDrain:
 
     def test_fluid_state_never_negative(self):
         """fill_volume must never go below zero."""
-        hole = CircularHole(radius=0.05)  # Very large hole
+        hole = CircularHole(radius=0.05)  
         emitter, sys = make_emitter([hole], seed=52)
 
         for _ in range(200):
@@ -439,20 +439,20 @@ class TestFluidDrain:
     def test_fluid_drain_direct(self):
         """FluidState.drain() must correctly remove volume and clamp to zero."""
         fluid = FluidState(fill_volume=0.01, bucket_volume=0.1)
-        actual = fluid.drain(volume_rate=0.1, dt=0.05)   # Requests 0.005 m³
+        actual = fluid.drain(volume_rate=0.1, dt=0.05)   
         assert abs(actual - 0.005) < 1e-12
         assert abs(fluid.fill_volume - 0.005) < 1e-12
 
     def test_drain_clamps_at_empty(self):
         fluid = FluidState(fill_volume=0.001, bucket_volume=0.1)
-        actual = fluid.drain(volume_rate=10.0, dt=1.0)   # Requests more than available
+        actual = fluid.drain(volume_rate=10.0, dt=1.0)   
         assert actual <= 0.001 + 1e-12
         assert fluid.fill_volume == 0.0
 
 
-# ===========================================================================
-# Group 6 — Particle Properties
-# ===========================================================================
+
+
+
 
 class TestParticleProperties:
 
@@ -514,9 +514,9 @@ class TestParticleProperties:
         )
 
 
-# ---------------------------------------------------------------------------
-# Private test helper
-# ---------------------------------------------------------------------------
+
+
+
 
 def _get_tangent_pair(normal: np.ndarray):
     """Helper to compute tangent pair for containment checks in tests."""

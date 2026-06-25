@@ -30,9 +30,9 @@ from canvas.dripping import DrippingModel
 from config import CanvasConfig
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 def make_canvas(material=None, W=512, H=512, ww=4.0, wh=4.0):
     return Canvas(width_px=W, height_px=H, world_width=ww, world_height=wh,
@@ -51,9 +51,9 @@ def angled_impact(v_n=4.0, v_t=4.0):
     return np.array([v_t, -v_n, 0.0], dtype=np.float32)
 
 
-# ===========================================================================
-# Criterion 1 — Splat diameter matches β_max within ±1 pixel
-# ===========================================================================
+
+
+
 
 class TestBetaMaxDiameter:
 
@@ -65,16 +65,16 @@ class TestBetaMaxDiameter:
         canvas = make_canvas(W=1024, H=1024, ww=4.0, wh=4.0)
         proc = SplatProcessor(canvas)
 
-        mass   = 2.5e-5        # kg
-        radius = 0.001         # m  → D0 = 0.002 m
-        v_n    = 5.0           # m/s
+        mass   = 2.5e-5        
+        radius = 0.001         
+        v_n    = 5.0           
 
         D0 = 2.0 * radius
         We = _PAINT_DENSITY * v_n**2 * D0 / _PAINT_SURFACE_TENSION
         Re = _PAINT_DENSITY * v_n * D0 / _PAINT_VISCOSITY
         exponent = -1.48 * (We**0.22) * (Re**-0.21)
         beta_max = 1.0 + 0.48 * math.sqrt(We) * math.exp(max(exponent, -100.0))
-        D_max_theory_m  = beta_max * D0  # metres
+        D_max_theory_m  = beta_max * D0  
         D_max_theory_px = canvas.metres_to_pixels(D_max_theory_m)
 
         result = proc.process_impact(
@@ -113,9 +113,9 @@ class TestBetaMaxDiameter:
             assert r.beta_max >= 1.0, f"β_max={r.beta_max} < 1 at v_n={v_n}"
 
 
-# ===========================================================================
-# Criterion 2 — mask.sum() == 1.0
-# ===========================================================================
+
+
+
 
 class TestMaskNormalisation:
 
@@ -172,9 +172,9 @@ class TestMaskNormalisation:
             f"Deposited {deposited:.3e} != requested {volume:.3e} (err={rel_err:.2%})"
 
 
-# ===========================================================================
-# Criterion 3 — Volume conserved within ±0.5% over 30-second run
-# ===========================================================================
+
+
+
 
 class TestVolumeConservation:
 
@@ -185,9 +185,9 @@ class TestVolumeConservation:
         Uses a canvas material with zero absorption and zero drying so that
         all deposited volume remains in the wet or dry layer.
         """
-        # No-absorption material
+
         mat = CanvasMaterial(name="Test", K_critical=1e9,
-                             holding_capacity=1e6,  # No dripping
+                             holding_capacity=1e6,  
                              absorption_rate=0.0)
         canvas = make_canvas(material=mat, W=256, H=256)
         proc   = SplatProcessor(canvas)
@@ -199,7 +199,7 @@ class TestVolumeConservation:
         n_steps = int(30.0 / dt)
 
         for _ in range(n_steps):
-            # Random impact somewhere on canvas
+
             x = rng.uniform(-1.5, 1.5)
             z = rng.uniform(-1.5, 1.5)
             v_n = rng.uniform(2.0, 8.0)
@@ -235,9 +235,9 @@ class TestVolumeConservation:
         assert rel_err < 1e-5
 
 
-# ===========================================================================
-# Criterion 4 — Ellipse orientation within ±5° of tangential velocity
-# ===========================================================================
+
+
+
 
 class TestEllipseOrientation:
 
@@ -247,16 +247,16 @@ class TestEllipseOrientation:
         of the tangential velocity direction.
         """
         proc, _ = make_processor()
-        v_t_dir_x = 1.0   # Tangential in +X direction
+        v_t_dir_x = 1.0   
         result = proc.process_impact(
             np.array([0.0, CanvasConfig.CANVAS_Z, 0.0]),
-            np.array([v_t_dir_x * 4.0, -4.0, 0.0]),  # 45°
+            np.array([v_t_dir_x * 4.0, -4.0, 0.0]),  
             mass=2.5e-5, radius=0.001)
 
-        # Tangential velocity in XZ canvas plane is (4,0)→ angle=0 (column dir)
-        expected_angle = math.atan2(0.0, v_t_dir_x * 4.0)  # 0.0
+
+        expected_angle = math.atan2(0.0, v_t_dir_x * 4.0)  
         diff = abs(result.angle_rad - expected_angle)
-        diff = min(diff, math.pi - diff)   # Wrap to [0, π/2]
+        diff = min(diff, math.pi - diff)   
         assert diff <= math.radians(5.0), (
             f"Ellipse angle {math.degrees(result.angle_rad):.1f}° "
             f"deviates {math.degrees(diff):.1f}° from expected "
@@ -269,9 +269,9 @@ class TestEllipseOrientation:
         result = proc.process_impact(
             np.array([0.0, CanvasConfig.CANVAS_Z, 0.0]),
             normal_impact(5.0), mass=2.5e-5, radius=0.001)
-        # a/b ratio should be reasonably close to 1 for normal impact.
-        # When D_max_px is very small, the min_radius_px clamping (a>=1, b>=0.5)
-        # can push ratio up to 2.0. We allow up to 3.0 to account for this.
+
+
+
         ratio = result.a_px / result.b_px
         assert ratio < 3.0, f"Normal impact should be near-circular, got a/b={ratio:.2f}"
 
@@ -280,15 +280,15 @@ class TestEllipseOrientation:
         proc, _ = make_processor()
         result = proc.process_impact(
             np.array([0.0, CanvasConfig.CANVAS_Z, 0.0]),
-            angled_impact(v_n=2.0, v_t=8.0),   # Very angled
+            angled_impact(v_n=2.0, v_t=8.0),   
             mass=2.5e-5, radius=0.001)
         assert result.a_px > result.b_px * 1.2, \
             f"Angled impact should produce ellipse: a={result.a_px:.2f}, b={result.b_px:.2f}"
 
 
-# ===========================================================================
-# Criterion 5 — Satellite threshold correct per material
-# ===========================================================================
+
+
+
 
 class TestSatelliteThreshold:
 
@@ -297,9 +297,9 @@ class TestSatelliteThreshold:
         Roadmap criterion 5: No satellites when K < K_critical.
         """
         emitter = SecondaryDropletEmitter(rng_seed=0)
-        mat = CanvasMaterial.metal()  # K_critical=2000
+        mat = CanvasMaterial.metal()  
 
-        # Low-energy impact: K << 2000
+
         low_K = mat.K_critical * 0.5
         sats = emitter.generate(
             np.array([0.0, CanvasConfig.CANVAS_Z, 0.0]),
@@ -314,7 +314,7 @@ class TestSatelliteThreshold:
         Roadmap criterion 5: Satellites generated when K > K_critical.
         """
         emitter = SecondaryDropletEmitter(rng_seed=1)
-        mat = CanvasMaterial.metal()  # K_critical=2000
+        mat = CanvasMaterial.metal()  
 
         high_K = mat.K_critical * 3.0
         sats = emitter.generate(
@@ -330,7 +330,7 @@ class TestSatelliteThreshold:
         Fabric does not (Fabric K_critical >> Metal K_critical).
         """
         emitter = SecondaryDropletEmitter(rng_seed=2)
-        K = 3000.0   # Above Metal K_critical (2000), below Fabric K_critical (6000)
+        K = 3000.0   
 
         sats_metal  = emitter.generate(
             np.zeros(3), normal_impact(5.0),
@@ -376,9 +376,9 @@ class TestSatelliteThreshold:
         assert arrays['radii'].shape      == (N,)
 
 
-# ===========================================================================
-# Criterion 6 — Dripping activates only when Wet_Volume > holding_capacity
-# ===========================================================================
+
+
+
 
 class TestDrippingModel:
 
@@ -391,13 +391,13 @@ class TestDrippingModel:
         canvas = make_canvas(material=mat)
         drip = DrippingModel()
 
-        # Fill canvas below threshold
+
         canvas.Wet_Volume[:] = mat.holding_capacity * 0.5
         wet_before = canvas.Wet_Volume.copy()
 
         drip.step(canvas, dt=0.1)
 
-        # No change (all pixels below threshold)
+
         assert np.allclose(canvas.Wet_Volume, wet_before, atol=1e-15), \
             "Drip should not activate below holding_capacity"
 
@@ -407,18 +407,18 @@ class TestDrippingModel:
         canvas = make_canvas(material=mat, W=64, H=64)
         drip = DrippingModel(drip_factor=0.5, lateral_spread=0.0)
 
-        # Set one pixel above threshold
+
         canvas.Wet_Volume[30, 30] = mat.holding_capacity * 10.0
         total_before = float(canvas.Wet_Volume.sum())
 
         drip.step(canvas, dt=0.1)
 
-        # Pixel below (31, 30) must have received paint
+
         assert canvas.Wet_Volume[31, 30] > 0.0, \
             "Drip should flow paint to row+1"
 
-        # Volume must be approximately conserved — np.roll boundary wrapping
-        # can introduce small additions from the opposite edge. Allow 5% tolerance.
+
+
         total_after = float(canvas.Wet_Volume.sum())
         assert abs(total_after - total_before) < total_before * 0.05, \
             f"Drip must roughly conserve volume: before={total_before:.3e}, after={total_after:.3e}"
@@ -429,17 +429,17 @@ class TestDrippingModel:
         canvas = make_canvas(material=mat, W=32, H=32)
         drip = DrippingModel()
 
-        canvas.Wet_Volume[:] = mat.holding_capacity   # Exactly at threshold
+        canvas.Wet_Volume[:] = mat.holding_capacity   
         wet_before = canvas.Wet_Volume.copy()
 
         drip.step(canvas, dt=0.1)
-        # max(0, wet - holding) = 0 → no flow
+
         assert np.allclose(canvas.Wet_Volume, wet_before, atol=1e-15)
 
 
-# ===========================================================================
-# Additional — DryingCycle
-# ===========================================================================
+
+
+
 
 class TestDryingCycle:
 
@@ -456,7 +456,7 @@ class TestDryingCycle:
         delta_wet = wet_before - float(canvas.Wet_Volume.sum())
         delta_dry = float(canvas.Dry_Volume.sum())
         assert delta_wet > 0, "Wet should decrease"
-        # float32 arrays accumulate rounding error; allow 1e-5 absolute tolerance
+
         assert abs(delta_dry - delta_wet) < 1e-5, (
             f"Dry increase ({delta_dry:.3e}) should ≈ wet decrease ({delta_wet:.3e})"
         )
@@ -473,8 +473,8 @@ class TestDryingCycle:
             dryer.step(canvas, dt=0.05)
 
         total_after = float(canvas.Wet_Volume.sum() + canvas.Dry_Volume.sum())
-        # float32 over 50 steps accumulates O(N * eps * total) rounding.
-        # Allow 0.01% relative tolerance.
+
+
         assert abs(total_after - total_before) < total_before * 1e-4, (
             f"Total volume drift {abs(total_after-total_before):.3e} > 0.01% of {total_before:.3e}"
         )
@@ -484,7 +484,7 @@ class TestDryingCycle:
         mat = CanvasMaterial(absorption_rate=0.0)
         canvas = make_canvas(material=mat)
         canvas.Wet_Volume[:] = 1e-10
-        dryer = DryingCycle(drying_rate=100.0)   # Extreme rate
+        dryer = DryingCycle(drying_rate=100.0)   
 
         for _ in range(20):
             dryer.step(canvas, dt=1.0)
@@ -496,7 +496,7 @@ class TestDryingCycle:
         mat = CanvasMaterial(absorption_rate=0.1, porosity=0.0)
         canvas = make_canvas(material=mat)
         canvas.Wet_Volume[:] = 1e-7
-        dryer = DryingCycle(drying_rate=0.0)  # No drying, only absorption
+        dryer = DryingCycle(drying_rate=0.0)  
 
         total_before = float(canvas.Wet_Volume.sum())
         for _ in range(10):
@@ -506,9 +506,9 @@ class TestDryingCycle:
         assert total_after < total_before, "Absorption should reduce total volume"
 
 
-# ===========================================================================
-# Additional — Canvas coordinate system
-# ===========================================================================
+
+
+
 
 class TestCanvasCoords:
 
@@ -530,7 +530,7 @@ class TestCanvasCoords:
         """1m should map to W/world_width pixels."""
         canvas = make_canvas(W=512, H=512, ww=4.0, wh=4.0)
         px = canvas.metres_to_pixels(1.0)
-        assert abs(px - 128.0) < 1e-5   # 512/4 = 128 px/m
+        assert abs(px - 128.0) < 1e-5   
 
     def test_total_volume_property(self):
         """total_volume == Wet_Volume.sum() + Dry_Volume.sum()."""

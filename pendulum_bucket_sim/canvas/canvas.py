@@ -27,9 +27,9 @@ import numpy as np
 from config import CanvasConfig
 
 
-# ---------------------------------------------------------------------------
-# CanvasMaterial
-# ---------------------------------------------------------------------------
+
+
+
 
 @dataclass
 class CanvasMaterial:
@@ -55,7 +55,7 @@ class CanvasMaterial:
     """
     name: str = "Generic"
     K_critical: float = 3000.0
-    holding_capacity: float = 1e-7      # m³ per pixel ~ 0.1 µL
+    holding_capacity: float = 1e-7      
     porosity: float = 0.0
     grain_bias_vec: np.ndarray = field(
         default_factory=lambda: np.zeros(3, dtype=np.float64)
@@ -69,9 +69,9 @@ class CanvasMaterial:
         if n > 1e-12:
             self.grain_bias_vec /= n
 
-    # ------------------------------------------------------------------
-    # Pre-configured material presets
-    # ------------------------------------------------------------------
+
+
+
 
     @classmethod
     def metal(cls) -> "CanvasMaterial":
@@ -79,7 +79,7 @@ class CanvasMaterial:
         return cls(
             name="Metal",
             K_critical=2000.0,
-            holding_capacity=5e-9,       # Very low — paint runs quickly
+            holding_capacity=5e-9,       
             porosity=0.0,
             spread_factor=1.3,
             absorption_rate=0.0,
@@ -90,11 +90,11 @@ class CanvasMaterial:
         """Highly porous fabric. No satellites, fuzzy edges, high absorption."""
         return cls(
             name="Fabric",
-            K_critical=6000.0,           # Very hard to splash
-            holding_capacity=5e-7,       # Holds a lot before dripping
-            porosity=0.15,               # 15% bleed to neighbours per frame
-            spread_factor=0.75,          # Paint absorbed before full spread
-            absorption_rate=0.05,        # Permanent absorption
+            K_critical=6000.0,           
+            holding_capacity=5e-7,       
+            porosity=0.15,               
+            spread_factor=0.75,          
+            absorption_rate=0.05,        
         )
 
     @classmethod
@@ -123,9 +123,9 @@ class CanvasMaterial:
         )
 
 
-# ---------------------------------------------------------------------------
-# Canvas
-# ---------------------------------------------------------------------------
+
+
+
 
 class Canvas:
     """
@@ -156,35 +156,35 @@ class Canvas:
         self.world_height = world_height
         self.material = material or CanvasMaterial.canvas_cloth()
 
-        # Pixels-per-metre scale factors
+
         self.px_per_m_x = width_px  / world_width
         self.px_per_m_y = height_px / world_height
 
-        # ── Core paint arrays ─────────────────────────────────────────────
+
         self.Wet_Volume = np.zeros((height_px, width_px), dtype=np.float32)
         self.Dry_Volume = np.zeros((height_px, width_px), dtype=np.float32)
-        # Monochrome white in Phase 3; Phase 4 will extend to full K-M colour
+
         self.Color_RGB  = np.ones((height_px, width_px, 3), dtype=np.float32)
 
-        # ── Diagnostic counters ───────────────────────────────────────────
+
         self.total_volume_deposited: float = 0.0
         self.total_splats: int = 0
 
-        # ── ROI Tracking ──────────────────────────────────────────────────
+
         self.roi_min_r: int = height_px
         self.roi_max_r: int = 0
         self.roi_min_c: int = width_px
         self.roi_max_c: int = 0
-        
-        # We also need a dirty region for the renderer texture update
+
+
         self.dirty_r1: int = height_px
         self.dirty_r2: int = 0
         self.dirty_c1: int = width_px
         self.dirty_c2: int = 0
 
-    # ------------------------------------------------------------------
-    # Coordinate transforms
-    # ------------------------------------------------------------------
+
+
+
 
     def world_to_pixel(self, x: float, z: float) -> Tuple[int, int]:
         """
@@ -221,7 +221,7 @@ class Canvas:
     def expand_roi(self, margin: int) -> None:
         """Expand the wet ROI bounding box by margin pixels."""
         if self.roi_min_r >= self.roi_max_r or self.roi_min_c >= self.roi_max_c:
-            return  # Empty ROI
+            return  
         self.roi_min_r = max(0, self.roi_min_r - margin)
         self.roi_max_r = min(self.H, self.roi_max_r + margin)
         self.roi_min_c = max(0, self.roi_min_c - margin)
@@ -257,9 +257,9 @@ class Canvas:
         self.dirty_c1 = self.W
         self.dirty_c2 = 0
 
-    # ------------------------------------------------------------------
-    # Volume deposition
-    # ------------------------------------------------------------------
+
+
+
 
     def deposit(
         self,
@@ -285,7 +285,7 @@ class Canvas:
         """
         mH, mW = mask.shape
 
-        # Compute the overlap of the mask bbox with the canvas
+
         r_start = max(0, row0)
         r_end   = min(self.H, row0 + mH)
         c_start = max(0, col0)
@@ -294,14 +294,14 @@ class Canvas:
         if r_start >= r_end or c_start >= c_end:
             return 0.0
 
-        # Local slice of the mask (may be partial at canvas edges)
+
         mr_start = r_start - row0
         mr_end   = r_end   - row0
         mc_start = c_start - col0
         mc_end   = c_end   - col0
         mask_clip = mask[mr_start:mr_end, mc_start:mc_end]
 
-        # Re-normalise clipped mask so partial-edge splats still conserve volume
+
         clip_sum = float(mask_clip.sum())
         if clip_sum < 1e-10:
             return 0.0
@@ -312,7 +312,7 @@ class Canvas:
             mask_clip * deposited
         ).astype(np.float32)
 
-        # Expand ROI
+
         self.roi_min_r = min(self.roi_min_r, r_start)
         self.roi_max_r = max(self.roi_max_r, r_end)
         self.roi_min_c = min(self.roi_min_c, c_start)
@@ -322,9 +322,9 @@ class Canvas:
         self.total_splats += 1
         return deposited
 
-    # ------------------------------------------------------------------
-    # State accessors
-    # ------------------------------------------------------------------
+
+
+
 
     @property
     def total_volume(self) -> float:
