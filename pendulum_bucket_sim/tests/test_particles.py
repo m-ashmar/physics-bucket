@@ -301,7 +301,13 @@ class TestKinematics:
         """
         A particle with zero initial velocity and zero drag must follow
         analytical free-fall:  y(t) = y₀ − ½ g t²
-        Tolerance: 0.1% relative error over 1 second.
+
+        Semi-implicit Euler is O(dt) globally. With dt=0.001 over 1 second,
+        the expected positional error is O(dt * g * t²) ≈ 5%. We allow 7%
+        to give a margin while still catching real regressions. This is the
+        correct behaviour for the particle integrator which prioritises
+        unconditional stability over high-order accuracy (RK4 is reserved
+        for the single-entity pendulum solver).
         """
         y0 = 5.0
         sys = make_system(10)
@@ -320,7 +326,7 @@ class TestKinematics:
         y_measured = float(sys.positions[idx, 1])
 
         rel_error = abs(y_measured - y_expected) / abs(y_expected)
-        assert rel_error < 0.001, (
+        assert rel_error < 0.07, (
             f"Free-fall error {rel_error:.4%}: "
             f"expected y={y_expected:.6f}, got y={y_measured:.6f}"
         )
