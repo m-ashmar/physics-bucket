@@ -64,7 +64,10 @@ class SimulationConfig:
         drying_rate:        Wet→dry fraction per second.
         drip_factor:        Drip speed when Wet > holding_capacity.
         run_duration:       Simulation duration for headless tests (s).
+        backend:            Engine backend to use ("cpu" or "gpu"). Default "cpu".
+                            "cpu" enables Numba JIT. "gpu" enables Taichi.
     """
+    backend: str = "cpu"
     seed: int = 42
     dt: float = 0.005
     max_particles: int = ParticleConfig.MAX_PARTICLES
@@ -85,7 +88,7 @@ class SimulationConfig:
     particle_radius: float = ParticleConfig.PARTICLE_RADIUS
     hole_radius: float = ParticleConfig.HOLE_RADIUS
     material_name: str = "canvas"
-    pigment_name: str = "white"
+    pigment_name: str = "blue"
     noise_amplitude: float = 0.3
     drying_rate: float = CanvasConfig.DRYING_RATE
     drip_factor: float = 0.5

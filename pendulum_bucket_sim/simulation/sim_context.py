@@ -54,6 +54,9 @@ from canvas.splat import SplatProcessor
 from canvas.satellites import SecondaryDropletEmitter
 from canvas.mask import EllipseMaskGenerator
 
+from utils.logger import setup_logger
+logger = setup_logger("sim_context")
+
 from color.pigment_mixer import PigmentMixer, ColorCanvas
 
 from utils.math_utils import Vector3
@@ -84,6 +87,7 @@ class SimulationContext:
 
         # ── 1. Particle system ────────────────────────────────────────
         self.particles = ParticleSystem(capacity=cfg.max_particles)
+        logger.debug(f"Allocated ParticleSystem with capacity: {cfg.max_particles}")
 
         # ── 2. Pendulum ───────────────────────────────────────────────
         rope   = Rope(length=cfg.rope_length, damping=cfg.damping)
@@ -113,10 +117,16 @@ class SimulationContext:
             fill_volume=cfg.paint_volume,
             bucket_volume=bucket_geom.inner_volume,
         )
+        material = cfg.make_material()
+        self.pigment = cfg.make_pigment()
+        rgb = self.pigment.opaque_reflectance
+        paint_color = np.array([rgb[0], rgb[1], rgb[2], 1.0], dtype=np.float32)
+
         self.emitter = PaintEmissionSystem(
             self.particles, bucket_geom, fluid,
             particle_mass=cfg.particle_mass,
             rng_seed=cfg.seed,
+            paint_color=paint_color,
         )
         self.paint_volume = PaintVolume(
             initial_volume=cfg.paint_volume,
@@ -129,13 +139,14 @@ class SimulationContext:
             t_frames=120,
             nx=16, ny=16, nz=16,
             amplitude=cfg.noise_amplitude,
+            use_simplex=(cfg.backend != "gpu"),
         )
+        logger.info(f"Generated NoiseField (use_simplex={self.noise_field.use_simplex})")
 
         # ── 5. Collision detector ─────────────────────────────────────
         self.collision_detector = CollisionDetector(canvas_y=cfg.canvas_y)
 
         # ── 6. Color canvas ───────────────────────────────────────────
-        material = cfg.make_material()
         self.canvas = ColorCanvas(
             width_px=cfg.canvas_width_px,
             height_px=cfg.canvas_height_px,
@@ -143,6 +154,7 @@ class SimulationContext:
             world_height=cfg.canvas_world_h,
             material=material,
         )
+        logger.info(f"Canvas initialized ({cfg.canvas_width_px}x{cfg.canvas_height_px}) with material: {cfg.material_name}")
 
         # ── 7. Splat processor ────────────────────────────────────────
         self.mask_gen = EllipseMaskGenerator()
@@ -168,6 +180,20 @@ class SimulationContext:
         self.total_impacts: int = 0
         self.total_satellites: int = 0
         self._nan_detected: bool = False
+        self.last_color_t: float = -1.0
+        self.color_update_hz: float = 30.0
+        self.color_updated: bool = False
+
+        # ── Backend Initialization ─────────────────────────────────────
+        if cfg.backend == "cpu":
+            try:
+                from perf.milestone_6b import install_jit_kernels
+                install_jit_kernels(self)
+            except ImportError:
+                pass
+        elif cfg.backend == "gpu":
+            # Numba bypassed to avoid LLVM collision. GPU user attaches Taichi rasterizer.
+            pass
 
     # ------------------------------------------------------------------
     # Main step
@@ -237,6 +263,11 @@ class SimulationContext:
         if len(hit_idx) > 0:
             self.total_impacts += len(hit_idx)
 
+            use_rasterizer = hasattr(self, 'rasterizer') and self.rasterizer is not None
+            if use_rasterizer:
+                from perf.milestone_6c import SplatParams
+                batch_splats = []
+
             for i, pidx in enumerate(hit_idx):
                 pos_world = impact_pos[i]          # (3,) world XYZ
                 vel       = self.particles.velocities[pidx]
@@ -249,15 +280,25 @@ class SimulationContext:
                     material=self.canvas.material,
                 )
 
-                # Deposit pigment (overrides Canvas.deposit with K/S update)
-                mask, (r0, c0) = self.mask_gen.generate(
-                    center_row=splat_result.center_row,
-                    center_col=splat_result.center_col,
-                    a_px=splat_result.a_px,
-                    b_px=splat_result.b_px,
-                    angle_rad=splat_result.angle_rad,
-                )
-                self.mixer.deposit(mask, r0, c0, splat_result.volume, self.pigment)
+                if use_rasterizer:
+                    batch_splats.append(SplatParams(
+                        center_row=splat_result.center_row,
+                        center_col=splat_result.center_col,
+                        a_px=splat_result.a_px,
+                        b_px=splat_result.b_px,
+                        angle_rad=splat_result.angle_rad,
+                        volume=splat_result.volume
+                    ))
+                else:
+                    # Deposit pigment (overrides Canvas.deposit with K/S update)
+                    mask, (r0, c0) = self.mask_gen.generate(
+                        center_row=splat_result.center_row,
+                        center_col=splat_result.center_col,
+                        a_px=splat_result.a_px,
+                        b_px=splat_result.b_px,
+                        angle_rad=splat_result.angle_rad,
+                    )
+                    self.mixer.deposit(mask, r0, c0, splat_result.volume, self.pigment)
 
                 # Secondary droplets
                 if splat_result.splashed:
@@ -274,10 +315,13 @@ class SimulationContext:
                                 self.particles.emit(
                                     position=arrays['positions'][j],
                                     velocity=arrays['velocities'][j],
-                                    color=arrays['colors'][j],
+                                    color=self.particles.colors[pidx],
                                     mass=float(arrays['masses'][j]),
-                                    radius=float(arrays['radii'][j]),
+                                    radius=float(arrays['radii'][j])
                                 )
+
+            if use_rasterizer and len(batch_splats) > 0:
+                self.rasterizer.rasterize_batch(batch_splats, self.pigment)
 
             # Kill impacted particles
             self.particles.positions[hit_idx] = impact_pos
@@ -290,6 +334,10 @@ class SimulationContext:
         # ── 8. Advance time ───────────────────────────────────────────
         self.t += dt
         self.frame += 1
+        
+        # Periodically shrink the ROI to stay tight as paint dries
+        if self.frame % 60 == 0:
+            self.canvas.shrink_roi()
 
         # ── NaN guard ─────────────────────────────────────────────────
         if not self._nan_detected:
@@ -319,6 +367,7 @@ class SimulationContext:
             'n_active':         int — active particle count
             'paint_remaining':  float — fraction 0-1
             'nan_detected':     bool
+            'color_updated':    bool
         """
         state = self.pendulum.state
         bucket_world = np.array([
@@ -327,8 +376,13 @@ class SimulationContext:
             self.config.rope_length * math.sin(state.theta) * math.sin(state.phi),
         ], dtype=np.float32)
 
-        # Compute display colour
-        self.mixer.compute_color()
+        # Compute display colour (throttled for performance)
+        if self.t - self.last_color_t >= 1.0 / self.color_update_hz:
+            self.mixer.compute_color()
+            self.last_color_t = self.t
+            self.color_updated = True
+        else:
+            self.color_updated = False
 
         active_idx = self.particles.active_indices
         return {
@@ -344,6 +398,7 @@ class SimulationContext:
             'n_active':        len(active_idx),
             'paint_remaining': self.paint_volume.fill_fraction,
             'nan_detected':    self._nan_detected,
+            'color_updated':   self.color_updated,
         }
 
     # ------------------------------------------------------------------

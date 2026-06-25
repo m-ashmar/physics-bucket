@@ -88,6 +88,7 @@ cfg = SimulationConfig(
     material_name="canvas",     # "canvas","metal","fabric","wood"
     drying_rate=0.02,
     noise_amplitude=0.3,
+    backend="cpu",              # Engine backend: "cpu" (Numba) or "gpu" (Taichi)
 )
 ```
 
@@ -175,19 +176,26 @@ python -m perf.milestone_6b   # Numba JIT speedup
 python -m perf.milestone_6c   # Tile-binned rasterizer
 ```
 
-### Enable Numba JIT
+### Choose Backend Engine
 
+To avoid LLVM symbol collisions, Numba (CPU) and Taichi (GPU) must not be loaded at the same time. The backend is cleanly controlled by `SimulationConfig`:
+
+**CPU Backend (Numba JIT)**
 ```python
-from perf.milestone_6b import install_jit_kernels
-jit_on = install_jit_kernels(ctx)   # True when Numba active
+# Automatically installs Numba JIT kernels for fast integration and CCD
+cfg = SimulationConfig(backend="cpu")
+ctx = SimulationContext(cfg)
 ```
 
-### Enable GPU rasterizer (pip install taichi first)
-
+**GPU Backend (Taichi Rasterizer)**
 ```python
+# Bypasses Numba entirely so Taichi can be safely imported
+cfg = SimulationConfig(backend="gpu")
+ctx = SimulationContext(cfg)
+
 from perf.milestone_6c import TaichiTileBinnedRasterizer
 rasterizer = TaichiTileBinnedRasterizer(ctx.canvas, tile_size=32)
-rasterizer.rasterize_batch(splat_list, ctx.pigment)
+# Use rasterizer.rasterize_batch instead of SplatProcessor
 ```
 
 ---
@@ -216,7 +224,8 @@ python -m pytest tests/test_phase2.py -v   # 48 — Particles
 python -m pytest tests/test_phase3.py -v   # 30 — Canvas
 python -m pytest tests/test_phase4.py -v   # 27 — Colour
 python -m pytest tests/test_phase5.py -v   # 21 — Integration
-python -m pytest tests/test_phase6.py -v   # 20 — Performance
+python -m pytest tests/test_phase6_cpu.py -v          # 12 — CPU Performance
+python -m pytest tests/test_phase6_gpu_runner.py -v   # 8  — GPU Performance
 ```
 
 ---

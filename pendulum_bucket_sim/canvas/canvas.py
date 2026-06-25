@@ -170,6 +170,18 @@ class Canvas:
         self.total_volume_deposited: float = 0.0
         self.total_splats: int = 0
 
+        # ── ROI Tracking ──────────────────────────────────────────────────
+        self.roi_min_r: int = height_px
+        self.roi_max_r: int = 0
+        self.roi_min_c: int = width_px
+        self.roi_max_c: int = 0
+        
+        # We also need a dirty region for the renderer texture update
+        self.dirty_r1: int = height_px
+        self.dirty_r2: int = 0
+        self.dirty_c1: int = width_px
+        self.dirty_c2: int = 0
+
     # ------------------------------------------------------------------
     # Coordinate transforms
     # ------------------------------------------------------------------
@@ -205,6 +217,45 @@ class Canvas:
     def metres_to_pixels(self, metres: float) -> float:
         """Convert a distance in metres to pixels (average of X and Y scale)."""
         return metres * (self.px_per_m_x + self.px_per_m_y) / 2.0
+
+    def expand_roi(self, margin: int) -> None:
+        """Expand the wet ROI bounding box by margin pixels."""
+        if self.roi_min_r >= self.roi_max_r or self.roi_min_c >= self.roi_max_c:
+            return  # Empty ROI
+        self.roi_min_r = max(0, self.roi_min_r - margin)
+        self.roi_max_r = min(self.H, self.roi_max_r + margin)
+        self.roi_min_c = max(0, self.roi_min_c - margin)
+        self.roi_max_c = min(self.W, self.roi_max_c + margin)
+
+    def shrink_roi(self) -> None:
+        """Recalculate exact ROI from Wet_Volume to let it shrink as paint dries."""
+        active_rows, active_cols = np.where(self.Wet_Volume > 1e-10)
+        if len(active_rows) == 0:
+            self.roi_min_r = self.H
+            self.roi_max_r = 0
+            self.roi_min_c = self.W
+            self.roi_max_c = 0
+        else:
+            self.roi_min_r = int(np.min(active_rows))
+            self.roi_max_r = int(np.max(active_rows)) + 1
+            self.roi_min_c = int(np.min(active_cols))
+            self.roi_max_c = int(np.max(active_cols)) + 1
+
+    def mark_texture_dirty(self, r1: int, r2: int, c1: int, c2: int) -> None:
+        """Expand the texture dirty region to include the given box."""
+        if r1 >= r2 or c1 >= c2:
+            return
+        self.dirty_r1 = min(self.dirty_r1, r1)
+        self.dirty_r2 = max(self.dirty_r2, r2)
+        self.dirty_c1 = min(self.dirty_c1, c1)
+        self.dirty_c2 = max(self.dirty_c2, c2)
+
+    def clear_dirty_texture(self) -> None:
+        """Reset the texture dirty region after upload."""
+        self.dirty_r1 = self.H
+        self.dirty_r2 = 0
+        self.dirty_c1 = self.W
+        self.dirty_c2 = 0
 
     # ------------------------------------------------------------------
     # Volume deposition
@@ -261,6 +312,12 @@ class Canvas:
             mask_clip * deposited
         ).astype(np.float32)
 
+        # Expand ROI
+        self.roi_min_r = min(self.roi_min_r, r_start)
+        self.roi_max_r = max(self.roi_max_r, r_end)
+        self.roi_min_c = min(self.roi_min_c, c_start)
+        self.roi_max_c = max(self.roi_max_c, c_end)
+
         self.total_volume_deposited += deposited
         self.total_splats += 1
         return deposited
@@ -289,6 +346,11 @@ class Canvas:
         self.Color_RGB[:]  = 1.0
         self.total_volume_deposited = 0.0
         self.total_splats = 0
+        self.roi_min_r = self.H
+        self.roi_max_r = 0
+        self.roi_min_c = self.W
+        self.roi_max_c = 0
+        self.clear_dirty_texture()
 
     def __repr__(self) -> str:
         return (

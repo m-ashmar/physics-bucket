@@ -52,6 +52,7 @@ class DrippingModel:
         self.drip_factor = drip_factor
         self.lateral_spread = lateral_spread
         self._gravity_dir = 1 if gravity_direction == "down" else -1
+        self._tmp_flow: Optional[np.ndarray] = None
 
     def step(self, canvas: Canvas, dt: float) -> None:
         """
@@ -63,48 +64,84 @@ class DrippingModel:
             canvas:  Canvas to update in-place.
             dt:      Physics time step (seconds).
         """
-        holding = canvas.material.holding_capacity
+        c = canvas
+        r1, r2 = c.roi_min_r, c.roi_max_r
+        c1, c2 = c.roi_min_c, c.roi_max_c
+        
+        if r1 >= r2 or c1 >= c2:
+            return
+            
+        if self._tmp_flow is None or self._tmp_flow.shape != c.Wet_Volume.shape:
+            self._tmp_flow = np.zeros_like(c.Wet_Volume)
+            
+        holding = c.material.holding_capacity
+        wet_roi = c.Wet_Volume[r1:r2, c1:c2]
 
         # Excess above holding capacity
-        excess = np.maximum(0.0, canvas.Wet_Volume - holding)
+        excess = wet_roi - holding
+        np.maximum(excess, 0.0, out=excess)
 
         # Compute flow volume this step
-        flow = excess * self.drip_factor * dt
-        flow = np.minimum(flow, excess)   # Can't drain more than excess
+        flow = excess
+        flow *= (self.drip_factor * dt)
+        np.minimum(flow, excess, out=flow)   # Can't drain more than excess
 
         if float(flow.sum()) < 1e-20:
             return   # Nothing to drip — short-circuit
 
         # Remove flow from source pixels
-        canvas.Wet_Volume -= flow
+        wet_roi -= flow
+
+        # Save flow to tmp buffer so we can safely roll within expanded bounds
+        self._tmp_flow[r1:r2, c1:c2] = flow
+        
+        c.expand_roi(1)
+        er1, er2 = c.roi_min_r, c.roi_max_r
+        ec1, ec2 = c.roi_min_c, c.roi_max_c
+        
+        expanded_wet = c.Wet_Volume[er1:er2, ec1:ec2]
+        expanded_flow = self._tmp_flow[er1:er2, ec1:ec2]
 
         # ── Add to downward neighbour ─────────────────────────────────
-        main_flow = flow * (1.0 - self.lateral_spread)
-        lateral   = flow * self.lateral_spread
+        main_flow = expanded_flow * (1.0 - self.lateral_spread)
+        lateral   = expanded_flow * self.lateral_spread
 
         # Shift in gravity direction (row+1 = down in image coords)
         shifted_main = np.roll(main_flow, self._gravity_dir, axis=0)
+        lat_shifted = np.roll(main_flow, self._gravity_dir, axis=0)
 
-        # Edge pixels: drip flows off the canvas (paint falls off edge)
+        # Edge pixels: drip flows off the canvas (prevent internal wrap-around)
         if self._gravity_dir == 1:
-            shifted_main[0, :] = 0.0   # Top row can't receive drip from above edge
+            shifted_main[0, :] = 0.0
+            lat_shifted[0, :] = 0.0
+            if er2 == c.H:
+                shifted_main[-1, :] = 0.0
+                lat_shifted[-1, :] = 0.0
         else:
             shifted_main[-1, :] = 0.0
+            lat_shifted[-1, :] = 0.0
+            if er1 == 0:
+                shifted_main[0, :] = 0.0
+                lat_shifted[0, :] = 0.0
 
-        canvas.Wet_Volume += shifted_main
+        expanded_wet += shifted_main
 
         # ── Lateral spread ────────────────────────────────────────────
-        # Split lateral equally left and right of the downward pixel
-        lat_shifted = np.roll(main_flow, self._gravity_dir, axis=0)
         left  = np.roll(lat_shifted * 0.5, -1, axis=1)
-        right = np.roll(lat_shifted * 0.5,  1, axis=1)
+        left[:, -1] = 0.0  # Prevent column wrap-around
 
-        canvas.Wet_Volume += lateral * 0.5  # Some stays in column
-        canvas.Wet_Volume += left
-        canvas.Wet_Volume += right
+        right = np.roll(lat_shifted * 0.5,  1, axis=1)
+        right[:, 0] = 0.0  # Prevent column wrap-around
+
+        expanded_wet += lateral * 0.5  # Some stays in column
+        expanded_wet += left
+        expanded_wet += right
 
         # Clamp to non-negative (safety guard against floating-point drift)
-        np.clip(canvas.Wet_Volume, 0.0, None, out=canvas.Wet_Volume)
+        np.maximum(expanded_wet, 0.0, out=expanded_wet)
+        
+        # Clean up tmp buffer for next use
+        self._tmp_flow[er1:er2, ec1:ec2] = 0.0
 
     @property
     def drip_active_pixels(self) -> callable:

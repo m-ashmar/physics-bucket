@@ -53,6 +53,9 @@ from config import GRAVITY, AIR_DENSITY, CanvasConfig
 from particles.particle_system import ParticleSystem
 from particles.noise_field import NoiseField
 
+from utils.logger import setup_logger
+logger = setup_logger("particle_integrator")
+
 
 # ---------------------------------------------------------------------------
 # Analytic Drag Integrator
@@ -127,6 +130,15 @@ def integrate_analytic(
     system.velocities[idx] = vel
     system.positions[idx]  = pos_new
     system.ages[idx]       += dt
+    
+    # ── 6. Log kinematics periodically ────────────────────────────────────
+    if not hasattr(system, '_kinematics_tick'):
+        system._kinematics_tick = 0
+    system._kinematics_tick += 1
+    
+    if system._kinematics_tick % 200 == 0:
+        avg_speed = np.mean(speed)
+        logger.debug(f"[KINEMATICS] Integrated {len(idx)} particles | Avg Speed: {avg_speed:.2f} m/s | Analytic Drag applied")
 
 
 # ---------------------------------------------------------------------------
@@ -217,6 +229,15 @@ class CollisionDetector:
         # Exact impact positions on the canvas plane
         impact_pos = pos_o + t_frac[:, np.newaxis] * (pos_n - pos_o)
         impact_pos[:, 1] = canvas_y   # Snap Y exactly to canvas plane
+
+        if not hasattr(self, '_ccd_tick'):
+            self._ccd_tick = 0
+        self._ccd_tick += 1
+        
+        # Log collisions
+        if len(hit_global) > 0:
+            if self._ccd_tick % 10 == 0:
+                logger.debug(f"[CCD] {len(hit_global)} particle(s) collided with canvas at Y={canvas_y:.2f}")
 
         return hit_global, impact_pos.astype(np.float32)
 

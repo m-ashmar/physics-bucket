@@ -51,7 +51,7 @@ class PendulumConfig:
     INITIAL_PHI_DOT: float = 0.5               # rad/s — initial azimuthal angular velocity (gives 3D motion)
 
     # Damping (linear velocity-proportional damping, simulates rope flexibility / pivot friction)
-    DAMPING_COEFFICIENT: float = 0.05  # N·m·s/rad — b in the torque equation τ_damp = -b·ω
+    DAMPING_COEFFICIENT: float = 0.20  # Increased from 0.05 so pendulum settles in ~1 minute
 
 
 # ---------------------------------------------------------------------------
@@ -63,7 +63,7 @@ class ParticleConfig:
 
     MAX_PARTICLES: int = 500_000          # Upper bound for the SoA pre-allocated buffers
     EMISSION_RATE: float = 200.0          # particles per second emitted from the bucket hole
-    HOLE_RADIUS: float = 0.005            # m — radius of the hole in the bucket bottom
+    HOLE_RADIUS: float = 0.010            # Increased from 0.005 (10mm) to drain paint 4x faster
 
     # Kinematic particle properties
     PARTICLE_MASS: float = 2.5e-5         # kg — ~0.025 g per droplet

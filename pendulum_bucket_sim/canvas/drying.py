@@ -39,6 +39,7 @@ class DryingCycle:
 
     def __init__(self, drying_rate: float = 0.001) -> None:
         self.drying_rate = drying_rate
+        self._tmp_buffer: Optional[np.ndarray] = None
 
     def step(self, canvas: Canvas, dt: float) -> None:
         """
@@ -53,35 +54,54 @@ class DryingCycle:
             canvas:  The Canvas to update in-place.
             dt:      Physics time step (seconds).
         """
-        mat = canvas.material
+        c = canvas
+        mat = c.material
+        r1, r2 = c.roi_min_r, c.roi_max_r
+        c1, c2 = c.roi_min_c, c.roi_max_c
+        
+        if r1 >= r2 or c1 >= c2:
+            return
+            
+        if self._tmp_buffer is None or self._tmp_buffer.shape != c.Wet_Volume.shape:
+            self._tmp_buffer = np.zeros_like(c.Wet_Volume)
+
+        wet_roi = c.Wet_Volume[r1:r2, c1:c2]
+        scratch = self._tmp_buffer[r1:r2, c1:c2]
 
         # ── 1. Drying: wet → dry ─────────────────────────────────────
         # Proportional: delta = rate * wet * dt  (slows as wet thins)
-        delta = canvas.Wet_Volume * self.drying_rate * dt
-        delta = np.minimum(delta, canvas.Wet_Volume)   # Never exceed available
+        np.multiply(wet_roi, self.drying_rate * dt, out=scratch)
+        np.minimum(scratch, wet_roi, out=scratch)   # Never exceed available
 
-        canvas.Wet_Volume -= delta
-        canvas.Dry_Volume += delta
+        c.Wet_Volume[r1:r2, c1:c2] -= scratch
+        c.Dry_Volume[r1:r2, c1:c2] += scratch
 
         # ── 2. Porosity diffusion ─────────────────────────────────────
         if mat.porosity > 0.0:
-            bleed = canvas.Wet_Volume * mat.porosity * dt
+            c.expand_roi(1)
+            r1, r2 = c.roi_min_r, c.roi_max_r
+            c1, c2 = c.roi_min_c, c.roi_max_c
+            wet_roi = c.Wet_Volume[r1:r2, c1:c2]
+            
+            bleed = wet_roi * (mat.porosity * dt)
 
-            # 4-neighbour diffusion (wrap-safe using np.roll)
-            diffused = (
-                np.roll(bleed,  1, axis=0) +   # from row above
-                np.roll(bleed, -1, axis=0) +   # from row below
-                np.roll(bleed,  1, axis=1) +   # from col left
-                np.roll(bleed, -1, axis=1)     # from col right
-            ) * 0.25
+            # 4-neighbour diffusion using ROI slices (zero-allocation, wrap-safe)
+            diff = self._tmp_buffer[r1:r2, c1:c2]
+            diff.fill(0.0)
+            
+            diff[1:, :] += bleed[:-1, :] * 0.25   # from row above
+            diff[:-1, :] += bleed[1:, :] * 0.25   # from row below
+            diff[:, 1:] += bleed[:, :-1] * 0.25   # from col left
+            diff[:, :-1] += bleed[:, 1:] * 0.25   # from col right
 
-            canvas.Wet_Volume -= bleed
-            canvas.Wet_Volume += diffused
-            canvas.Wet_Volume = np.maximum(canvas.Wet_Volume, 0.0)
+            wet_roi -= bleed
+            wet_roi += diff
+            np.maximum(wet_roi, 0.0, out=wet_roi)
 
         # ── 3. Absorption ─────────────────────────────────────────────
         if mat.absorption_rate > 0.0:
-            absorbed = canvas.Wet_Volume * mat.absorption_rate * dt
-            absorbed = np.minimum(absorbed, canvas.Wet_Volume)
-            canvas.Wet_Volume -= absorbed
+            scratch = self._tmp_buffer[r1:r2, c1:c2]
+            np.multiply(wet_roi, mat.absorption_rate * dt, out=scratch)
+            np.minimum(scratch, wet_roi, out=scratch)
+            wet_roi -= scratch
             # Absorbed volume is lost (gone into substrate)

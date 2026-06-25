@@ -34,6 +34,9 @@ import numpy as np
 from simulation.sim_config import SimulationConfig
 from simulation.sim_context import SimulationContext
 
+from utils.logger import setup_logger
+logger = setup_logger("main_loop")
+
 
 # ---------------------------------------------------------------------------
 # RenderBridge
@@ -166,6 +169,10 @@ class MainLoop:
         Returns:
             Current render_state dict.
         """
+        import time
+        from utils.logger import setup_logger
+        logger = setup_logger("main_loop")
+
         now = time.monotonic()
         elapsed = now - self._last_real_time
         self._last_real_time = now
@@ -176,14 +183,30 @@ class MainLoop:
             if len(self.fps_history) > 60:
                 self.fps_history.pop(0)
 
+        # Clamp max elapsed time to prevent spiral of death
+        elapsed = min(elapsed, 0.1)
+
         self._accumulator += elapsed
         dt = self.config.dt
         steps = 0
 
+        t0 = time.perf_counter()
         while self._accumulator >= dt and steps < self.max_steps_per_frame:
             self.context.step(dt)
             self._accumulator -= dt
             steps += 1
+        t1 = time.perf_counter()
+
+        step_ms = (t1 - t0) * 1000.0
+        
+        # Log performance
+        if steps > 0 and self.context.frame % 60 == 0:
+            active_count = len(self.context.particles.active_indices)
+            logger.info(f"Frame {self.context.frame} | FPS: {self.fps:.1f} | "
+                        f"{steps} physics steps took {step_ms:.1f}ms | Active Particles: {active_count}")
+
+        if step_ms > 20.0:
+            logger.debug(f"Slow frame: {steps} physics steps took {step_ms:.1f}ms")
 
         render_state = self.context.get_render_state()
         if self.on_frame:

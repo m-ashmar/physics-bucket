@@ -65,6 +65,9 @@ from config import GRAVITY, PAINT_DENSITY, ParticleConfig
 from particles.particle_system import ParticleSystem
 from utils.math_utils import Vector3
 
+from utils.logger import setup_logger
+logger = setup_logger("paint_emission")
+
 
 # ---------------------------------------------------------------------------
 # Enums & Constants
@@ -434,7 +437,13 @@ class PaintEmissionSystem:
         Returns:
             Total particles emitted this step across all holes.
         """
-        if self._fluid.is_empty or self._system.is_full:
+        if self._fluid.is_empty:
+            if not getattr(self, '_empty_logged', False):
+                logger.info("[EVENT] Bucket is completely empty. Paint emission stopped.")
+                self._empty_logged = True
+            return 0
+            
+        if self._system.is_full:
             return 0
 
         R = bucket_orientation_matrix(bucket_position)
@@ -498,6 +507,13 @@ class PaintEmissionSystem:
         # ── Volumetric flow rate and particle emission rate ────────────────
         # Q = Cd · A · v_exit  [m³/s]
         Q = hole.discharge_cd * hole.area * v_exit
+
+        if not hasattr(self, '_tick_counter'):
+            self._tick_counter = 0
+        self._tick_counter += 1
+        
+        if self._tick_counter % 200 == 0:
+            logger.debug(f"[TORRICELLI] Hole {hole_idx} | h_eff: {h_eff*100:.1f}cm | v_exit: {v_exit:.2f}m/s | Flow (Q): {Q*1000*60:.1f} L/min")
 
         # n_particles/s = Q · ρ / m_particle
         emission_rate = Q * self._fluid.density / self.particle_mass

@@ -196,52 +196,48 @@ class PigmentMixer:
 
     def compute_color(self) -> np.ndarray:
         """
-        Compute the display colour for every pixel using K-M formulas.
+        Compute the display colour for every pixel in the active ROI using K-M formulas.
 
         All operations are vectorised NumPy — zero Python pixel loops.
-
-        Steps:
-            1. Classify all pixels: BARE / GLAZE / OPAQUE
-            2. BARE   → substrate_reflectance
-            3. OPAQUE → KubelkaMunk.reflectance(K_mix, S_mix)
-            4. GLAZE  → KubelkaMunk.reflectance_finite(K_mix, S_mix, X, R_base)
-                        where X = Wet_Volume (normalised layer thickness)
-                        R_base = KubelkaMunk.reflectance(K_mix[dry], S_mix[dry])
-                        (approximated by Dry reflectance from K_mix, S_mix)
-
-        Updates canvas.Color_RGB in-place.
-
-        Returns:
-            (H, W, 3) float32 display colour.
         """
         c = self.canvas
-        K = c.K_mix.astype(np.float64)   # (H, W, 3)
-        S = c.S_mix.astype(np.float64)   # (H, W, 3)
+        r1, r2 = c.roi_min_r, c.roi_max_r
+        c1, c2 = c.roi_min_c, c.roi_max_c
+        
+        if r1 >= r2 or c1 >= c2:
+            return c.Color_RGB
 
-        bare_mask, glaze_mask, opaque_mask = c.selector.classify_pixels(c.Wet_Volume)
+        K = c.K_mix[r1:r2, c1:c2].astype(np.float64)   # (rH, rW, 3)
+        S = c.S_mix[r1:r2, c1:c2].astype(np.float64)   # (rH, rW, 3)
+
+        bare_mask, glaze_mask, opaque_mask = c.selector.classify_pixels(c.Wet_Volume[r1:r2, c1:c2])
 
         # Initialise output to substrate colour
         substrate = c.selector.substrate_reflectance   # (3,)
-        color_out = np.ones((c.H, c.W, 3), dtype=np.float64) * substrate
+        color_out = np.ones((r2-r1, c2-c1, 3), dtype=np.float64) * substrate
 
         # ── OPAQUE pixels ───────────────────────────────────────────────
         if np.any(opaque_mask):
-            R_opaque = KubelkaMunk.reflectance(K, S)    # (H, W, 3)
+            R_opaque = KubelkaMunk.reflectance(K, S)    # (rH, rW, 3)
             color_out[opaque_mask] = R_opaque[opaque_mask]
 
         # ── GLAZE pixels ────────────────────────────────────────────────
         if np.any(glaze_mask):
             # Layer thickness proxy: Wet_Volume per pixel (m³)
-            X = c.Wet_Volume.astype(np.float64)[..., np.newaxis]   # (H, W, 1)
-            # Base is the dry reflectance (approximated by K/S of accumulated mix)
-            R_base = KubelkaMunk.reflectance(K, S)      # (H, W, 3)
-            R_glaze = KubelkaMunk.reflectance_finite(K, S, X, R_base)
+            X = c.Wet_Volume[r1:r2, c1:c2].astype(np.float64)[..., np.newaxis]   # (rH, rW, 1)
+            # The background for a wet glaze on bare canvas is the substrate
+            R_g = np.broadcast_to(substrate, (X.shape[0], X.shape[1], 3))
+            R_glaze = KubelkaMunk.reflectance_finite(K, S, X, R_g)
             color_out[glaze_mask] = R_glaze[glaze_mask]
 
         # ── BARE pixels ─────────────────────────────────────────────────
         # Already set to substrate above.
 
-        c.Color_RGB[:] = np.clip(color_out, 0.0, 1.0).astype(np.float32)
+        c.Color_RGB[r1:r2, c1:c2] = np.clip(color_out, 0.0, 1.0).astype(np.float32)
+        
+        # Mark this region as dirty so the renderer can upload it
+        c.mark_texture_dirty(r1, r2, c1, c2)
+        
         return c.Color_RGB
 
     # ------------------------------------------------------------------

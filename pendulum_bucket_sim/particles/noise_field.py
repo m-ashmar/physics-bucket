@@ -87,6 +87,7 @@ class NoiseField:
         world_scale: float = _DEFAULT_WORLD_SCALE,
         amplitude: float = 0.3,
         frequency: float = 1.5,
+        use_simplex: bool = True,
     ) -> None:
         self.seed = seed
         self.t_frames = t_frames
@@ -96,6 +97,7 @@ class NoiseField:
         self.world_scale = world_scale
         self.amplitude = amplitude
         self.frequency = frequency
+        self.use_simplex = use_simplex
 
         # Pre-generate the field at construction time.
         # Shape: (T, NX, NY, NZ, 3) — one noise value per axis per voxel
@@ -118,17 +120,18 @@ class NoiseField:
         """
         shape = (self.t_frames, self.nx, self.ny, self.nz, 3)
 
-        try:
-            import opensimplex
-            return self._generate_simplex(opensimplex, shape)
-        except ImportError:
-            warnings.warn(
-                "opensimplex not installed — NoiseField using seeded NumPy random noise. "
-                "Physics will be deterministic but not as smooth as simplex noise. "
-                "Install opensimplex for production use: pip install opensimplex",
-                stacklevel=2,
-            )
-            return self._generate_numpy(shape)
+        if self.use_simplex:
+            try:
+                import opensimplex
+                return self._generate_simplex(opensimplex, shape)
+            except ImportError:
+                warnings.warn(
+                    "opensimplex not installed — NoiseField using seeded NumPy random noise. "
+                    "Physics will be deterministic but not as smooth as simplex noise. "
+                    "Install opensimplex for production use: pip install opensimplex",
+                    stacklevel=2,
+                )
+        return self._generate_numpy(shape)
 
     def _generate_simplex(self, opensimplex_module, shape: tuple) -> np.ndarray:
         """Generate field using opensimplex for smooth correlated noise."""

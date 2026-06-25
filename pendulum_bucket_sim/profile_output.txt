@@ -1,0 +1,41 @@
+[13:15:51] [INFO   ] [sim_context] - Generated NoiseField (use_simplex=True)
+[13:15:51] [INFO   ] [sim_context] - Canvas initialized (2048x2048) with material: canvas
+=== 2048x2048 Profiling ===
+         4006 function calls in 0.807 seconds
+
+   Ordered by: internal time
+   List reduced from 109 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        5    0.206    0.041    0.567    0.113 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/color/pigment_mixer.py:197(compute_color)
+      135    0.181    0.001    0.181    0.001 {method 'astype' of 'numpy.ndarray' objects}
+        5    0.123    0.025    0.159    0.032 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/canvas/drying.py:43(step)
+       15    0.073    0.005    0.073    0.005 /opt/anaconda3/lib/python3.12/site-packages/numpy/core/_methods.py:90(_clip)
+        5    0.051    0.010    0.051    0.010 /opt/anaconda3/lib/python3.12/site-packages/numpy/core/numeric.py:136(ones)
+        5    0.043    0.009    0.047    0.009 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/canvas/dripping.py:56(step)
+       20    0.036    0.002    0.037    0.002 /opt/anaconda3/lib/python3.12/site-packages/numpy/core/numeric.py:1129(roll)
+        5    0.026    0.005    0.053    0.011 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/color/kubelka_munk.py:378(classify_pixels)
+      140    0.026    0.000    0.026    0.000 {built-in method numpy.asarray}
+        5    0.019    0.004    0.586    0.117 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/simulation/sim_context.py:346(get_render_state)
+        5    0.007    0.001    0.221    0.044 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/simulation/sim_context.py:199(step)
+       30    0.006    0.000    0.006    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+        5    0.002    0.000    0.002    0.000 {method 'copy' of 'numpy.ndarray' objects}
+       30    0.002    0.000    0.002    0.000 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/particles/particle_system.py:280(active_indices)
+        5    0.001    0.000    0.001    0.000 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/particles/noise_field.py:277(sample_batch)
+       30    0.000    0.000    0.001    0.000 /opt/anaconda3/lib/python3.12/site-packages/numpy/core/numeric.py:1468(cross)
+      200    0.000    0.000    0.000    0.000 /opt/anaconda3/lib/python3.12/site-packages/numpy/core/numeric.py:1330(normalize_axis_tuple)
+        5    0.000    0.000    0.002    0.000 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/particles/particle_integrator.py:64(integrate_analytic)
+        5    0.000    0.000    0.001    0.000 /Users/mac/Documents/physics-bucket/pendulum_bucket_sim/particles/paint_emission.py:481(_process_hole)
+       90    0.000    0.000    0.000    0.000 /opt/anaconda3/lib/python3.12/site-packages/numpy/core/numeric.py:1393(moveaxis)
+
+
+
+[13:15:53] [INFO   ] [sim_context] - Generated NoiseField (use_simplex=True)
+[13:15:53] [INFO   ] [sim_context] - Canvas initialized (512x512) with material: canvas
+Resolution 512x512: 20.08 ms / frame
+[13:15:54] [INFO   ] [sim_context] - Generated NoiseField (use_simplex=True)
+[13:15:54] [INFO   ] [sim_context] - Canvas initialized (1024x1024) with material: canvas
+Resolution 1024x1024: 66.49 ms / frame
+[13:15:56] [INFO   ] [sim_context] - Generated NoiseField (use_simplex=True)
+[13:15:56] [INFO   ] [sim_context] - Canvas initialized (2048x2048) with material: canvas
+Resolution 2048x2048: 287.57 ms / frame
