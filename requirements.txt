@@ -1,0 +1,7 @@
+numpy
+vispy
+taichi
+psutil
+imageio
+opencv-python-headless
+pyinstaller

@@ -1,0 +1,55 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:   # lets you trigger it manually from GitHub UI
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      # ── 1. Checkout repo ──────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Set up Python 3.11 ────────────────────────────────────────────
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # ── 3. Install dependencies ───────────────────────────────────────────
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # ── 4. Build the .exe with PyInstaller ───────────────────────────────
+      - name: Build EXE with PyInstaller
+        working-directory: pendulum_bucket_sim
+        run: |
+          pyinstaller `
+            --onefile `
+            --windowed `
+            --name "PendulumPaintSim" `
+            --add-data "../pendulum_bucket_sim;pendulum_bucket_sim" `
+            --hidden-import vispy.app.backends._pyqt5 `
+            --hidden-import vispy.app.backends._pyglet `
+            --hidden-import vispy.app.backends._glfw `
+            --hidden-import vispy.visuals.transforms `
+            --hidden-import taichi `
+            --hidden-import numpy `
+            --hidden-import cv2 `
+            --hidden-import imageio `
+            --hidden-import psutil `
+            run_app.py
+
+      # ── 5. Upload the .exe as a downloadable artifact ────────────────────
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PendulumPaintSim-Windows-EXE
+          path: pendulum_bucket_sim/dist/PendulumPaintSim.exe
+          retention-days: 30
